@@ -11,6 +11,12 @@ permissions:
   contents: write
 
 jobs:
+  smoke:
+    name: Smoke (ubuntu)
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo "actions enabled"
+
   macos:
     name: Build macOS app
     runs-on: macos-14
