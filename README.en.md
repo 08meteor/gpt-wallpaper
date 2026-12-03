@@ -1,0 +1,87 @@
+# gpt-wallpaper
+
+A native macOS wallpaper manager for your [Codex Dream Skin](https://github.com/Fei-Away/Codex-Dream-Skin) theme library.
+Numbered wallpapers, usage counters, a ★ favorite marker, scheduled random rotation, and an "Add wallpaper"
+flow that turns any image into a matching theme pack.
+
+[中文说明](README.md)
+
+[![build](https://github.com/08meteor/gpt-wallpaper/actions/workflows/build.yml/badge.svg)](https://github.com/08meteor/gpt-wallpaper/actions/workflows/build.yml)
+
+> ## Important: this is a derivative tool, not the original software
+>
+> This project is a **companion tool built on top of someone else's software, `CodexDreamSkin-v1.5.21.dmg`**.
+>
+> - Upstream project: **[Fei-Away/Codex-Dream-Skin](https://github.com/Fei-Away/Codex-Dream-Skin)** (MIT, ~15.5k stars)
+> - Upstream release asset: `CodexDreamSkin-v1.5.21.dmg`
+> - This repository does **not** contain upstream engine scripts, injectors, the DMG, or any official binaries.
+>   It only contains the manager I wrote and notes about the compatibility patches.
+>
+> Upstream injects themes into the ChatGPT / Codex desktop app; this project only manages wallpapers,
+> generates theme packs, and calls upstream's `switch-theme-macos.sh` to apply them.
+
+![Manager window](docs/screenshot-manager.jpg)
+
+## Features
+
+| Feature | Description |
+|---|---|
+| Native window | AppKit app, no browser involved |
+| Numbering | Each wallpaper gets a stable `#01`–`#NN` id; new ones continue the sequence |
+| Usage count | Incremented on every successful apply, persisted in `usage.json` |
+| ★ Favorite | Automatically marks the most-used wallpaper |
+| Random rotation | On/off toggle with interval (5/10/30/60/120 min) |
+| ＋ Add wallpaper | Native multi-select panel; converts, pads to 16:9, extracts a palette, writes `theme.json` |
+| Gray UI | Neutral gray, readable in both light and dark system appearance |
+
+## Requirements
+
+- macOS 13+
+- [Codex Dream Skin](https://github.com/Fei-Away/Codex-Dream-Skin) installed and launched at least once
+  (engine lives in `~/.codex/codex-dream-skin-studio`)
+- Upstream's `switch-theme-macos.sh`, which this app invokes to actually apply a theme
+
+## Data location
+
+```
+~/Library/Application Support/CodexDreamSkinStudio/
+├── themes/<id>/          # theme packs: background.jpg + theme.json
+├── theme/                # currently active theme (read/written by upstream)
+└── usage.json            # numbering / counters / random toggle
+```
+
+## Build
+
+```bash
+cd app
+swiftc -O main.swift -o DreamSkinManager
+```
+
+Package a `.app` bundle (icon + Info.plist):
+
+```bash
+cd app
+OUT_DIR="$HOME/Desktop" bash build.sh
+```
+
+CI builds the same bundle on GitHub-hosted macOS runners and uploads `gpt-wallpaper-macos.zip`;
+pushing a `v*` tag also attaches it to a GitHub Release.
+
+## Layout
+
+```
+app/       Swift source, icon generator, build script
+tools/     theme-picker.py (earlier browser-based picker, kept for reference)
+patches/   notes for the three Codex 26.1123 compatibility patches
+docs/      screenshots
+```
+
+## License
+
+Code in this repository is MIT (see `LICENSE`). Upstream code, trademarks, the DMG and wallpaper
+artwork are **not** covered by that license and remain with their respective owners — see `NOTICE.md`.
+
+## Disclaimer
+
+Unofficial project, not affiliated with or endorsed by OpenAI. Codex and ChatGPT are trademarks of
+their respective owners.
