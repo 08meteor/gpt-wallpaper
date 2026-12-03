@@ -1,0 +1,49 @@
+#!/bin/bash
+# 编译并打包成 gpt壁纸.app
+set -euo pipefail
+cd "$(dirname "$0")"
+
+APP_NAME="gpt壁纸"
+OUT="${OUT_DIR:-$HOME/Desktop}/${APP_NAME}.app"
+
+echo "==> 编译"
+swiftc -O main.swift -o DreamSkinManager
+
+echo "==> 生成图标"
+if [ -f icon-1024.png ]; then
+  rm -rf AppIcon.iconset && mkdir AppIcon.iconset
+  for s in 16 32 128 256 512; do
+    sips -z $s $s icon-1024.png --out "AppIcon.iconset/icon_${s}x${s}.png" >/dev/null
+    d=$((s*2))
+    sips -z $d $d icon-1024.png --out "AppIcon.iconset/icon_${s}x${s}@2x.png" >/dev/null
+  done
+  iconutil -c icns AppIcon.iconset -o AppIcon.icns
+fi
+
+echo "==> 打包 $OUT"
+rm -rf "$OUT"
+mkdir -p "$OUT/Contents/MacOS" "$OUT/Contents/Resources"
+cp DreamSkinManager "$OUT/Contents/MacOS/DreamSkinManager"
+[ -f AppIcon.icns ] && cp AppIcon.icns "$OUT/Contents/Resources/AppIcon.icns"
+chmod +x "$OUT/Contents/MacOS/DreamSkinManager"
+
+cat > "$OUT/Contents/Info.plist" <<'PLIST'
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0"><dict>
+  <key>CFBundleExecutable</key><string>DreamSkinManager</string>
+  <key>CFBundleIdentifier</key><string>cc.dreamskin.manager</string>
+  <key>CFBundleName</key><string>gpt壁纸</string>
+  <key>CFBundleDisplayName</key><string>gpt壁纸</string>
+  <key>CFBundlePackageType</key><string>APPL</string>
+  <key>CFBundleShortVersionString</key><string>1.1</string>
+  <key>CFBundleVersion</key><string>2</string>
+  <key>CFBundleIconFile</key><string>AppIcon</string>
+  <key>LSMinimumSystemVersion</key><string>13.0</string>
+  <key>NSHighResolutionCapable</key><true/>
+  <key>NSPrincipalClass</key><string>NSApplication</string>
+</dict></plist>
+PLIST
+
+codesign -s - --force --deep "$OUT" >/dev/null 2>&1 || true
+echo "==> 完成：$OUT"

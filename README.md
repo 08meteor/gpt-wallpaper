@@ -1,0 +1,74 @@
+# gpt壁纸 / gpt-wallpaper
+
+一个 macOS 原生壁纸管理器：给自己的 [Codex Dream Skin](https://github.com/Fei-Away/Codex-Dream-Skin) 图库换壁纸，
+带编号、使用次数统计、★ 最爱、定时随机切换，以及「添加壁纸」——选几张图就自动生成配套配色主题。
+
+> ## 重要：这是二次开发，不是原创软件
+>
+> 本项目是**基于他人软件 `CodexDreamSkin-v1.5.21.dmg` 开发出来的配套工具**。
+>
+> - 上游项目：**[Fei-Away/Codex-Dream-Skin](https://github.com/Fei-Away/Codex-Dream-Skin)**（MIT，约 15.5k stars）
+> - 上游发布物：`CodexDreamSkin-v1.5.21.dmg`
+> - 本仓库**不包含**上游的引擎脚本、注入器、DMG 或任何官方二进制，只包含我自己写的管理器和补丁说明
+>
+> 上游负责把主题注入 ChatGPT/Codex；本项目只负责**管理壁纸、生成主题包、调用上游的切换脚本**。
+
+![主界面](docs/screenshot-manager.jpg)
+
+## 功能
+
+| 功能 | 说明 |
+|---|---|
+| 原生窗口 | AppKit 写的 macOS 应用，不依赖浏览器 |
+| 编号 | 每套壁纸固定 `#01`–`#NN`，新增自动续号 |
+| 使用次数 | 每次切换成功自动 +1，持久化到 `usage.json` |
+| ★ 最爱 | 自动标记使用次数最多的壁纸 |
+| 随机更换 | 开关 + 间隔（5/10/30/60/120 分钟），可随时关闭 |
+| ＋ 添加壁纸 | 原生多选面板，自动转码、补齐 16:9、提取配色、生成 `theme.json` |
+| 灰色界面 | 中性灰，深色/浅色模式下都能看清 |
+
+## 运行要求
+
+- macOS 13+
+- 已安装并至少启动过一次 [Codex Dream Skin](https://github.com/Fei-Away/Codex-Dream-Skin)（引擎装在 `~/.codex/codex-dream-skin-studio`）
+- 上游的 `switch-theme-macos.sh`（本项目调用它完成真正的切换）
+
+## 数据位置
+
+```
+~/Library/Application Support/CodexDreamSkinStudio/
+├── themes/<id>/          # 主题包：background.jpg + theme.json
+├── theme/                # 当前生效的主题（上游读写）
+└── usage.json            # 本程序的编号 / 次数 / 随机开关
+```
+
+## 构建
+
+```bash
+cd app
+swiftc -O main.swift -o DreamSkinManager
+```
+
+打包成 `.app`（图标 + Info.plist）：
+
+```bash
+bash build.sh          # 见 app/build.sh
+```
+
+## 目录
+
+```
+app/       Swift 源码 + 图标生成脚本 + 构建脚本
+tools/     theme-picker.py（早期的浏览器版选择器，保留作参考）
+patches/   为适配新版 Codex 打的三个补丁说明
+docs/      截图
+```
+
+## 许可证
+
+本仓库的**代码**采用 MIT（见 `LICENSE`）。上游的代码、商标、DMG 与壁纸素材不在此授权范围内，
+版权归各自作者所有，详见 `NOTICE.md`。
+
+## 免责声明
+
+非官方项目，与 OpenAI 无隶属关系。Codex / ChatGPT 是其各自权利人的商标。

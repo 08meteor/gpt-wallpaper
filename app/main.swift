@@ -1,0 +1,646 @@
+import AppKit
+import Foundation
+import ImageIO
+import UniformTypeIdentifiers
+
+// MARK: - 数据
+
+struct Theme {
+    var id: String
+    var name: String
+    var imagePath: String
+    var number: Int
+    var count: Int
+}
+
+let stateRoot = (NSHomeDirectory() as NSString)
+    .appendingPathComponent("Library/Application Support/CodexDreamSkinStudio")
+let themesRoot = (stateRoot as NSString).appendingPathComponent("themes")
+let usagePath = (stateRoot as NSString).appendingPathComponent("usage.json")
+let switchScript = (NSHomeDirectory() as NSString)
+    .appendingPathComponent(".codex/codex-dream-skin-studio/scripts/switch-theme-macos.sh")
+
+func loadUsage() -> [String: Any] {
+    guard let data = FileManager.default.contents(atPath: usagePath),
+          let obj = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else {
+        return ["schema": 1, "numbers": [String: Int](), "counts": [String: Int](),
+                "random": ["enabled": false, "intervalMinutes": 30]]
+    }
+    return obj
+}
+
+func saveUsage(_ usage: [String: Any]) {
+    if let data = try? JSONSerialization.data(withJSONObject: usage, options: [.prettyPrinted, .sortedKeys]) {
+        try? data.write(to: URL(fileURLWithPath: usagePath))
+    }
+}
+
+func discoverThemes() -> [Theme] {
+    var usage = loadUsage()
+    var numbers = usage["numbers"] as? [String: Int] ?? [:]
+    let counts = usage["counts"] as? [String: Int] ?? [:]
+    let fm = FileManager.default
+    var list: [(String, String, String)] = []
+    if let dirs = try? fm.contentsOfDirectory(atPath: themesRoot) {
+        for dir in dirs.sorted() {
+            let path = (themesRoot as NSString).appendingPathComponent(dir)
+            let metaPath = (path as NSString).appendingPathComponent("theme.json")
+            guard let data = fm.contents(atPath: metaPath),
+                  let meta = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+                  let id = meta["id"] as? String, !id.isEmpty else { continue }
+            let image = (meta["image"] as? String) ?? "background.jpg"
+            let imagePath = (path as NSString).appendingPathComponent(image)
+            guard fm.fileExists(atPath: imagePath) else { continue }
+            list.append((id, (meta["name"] as? String) ?? id, imagePath))
+        }
+    }
+    var next = (numbers.values.max() ?? 0) + 1
+    var themes: [Theme] = []
+    for (id, name, imagePath) in list {
+        if numbers[id] == nil { numbers[id] = next; next += 1 }
+        themes.append(Theme(id: id, name: name, imagePath: imagePath,
+                            number: numbers[id] ?? 0, count: counts[id] ?? 0))
+    }
+    usage["numbers"] = numbers
+    usage["counts"] = counts
+    saveUsage(usage)
+    return themes.sorted { $0.number < $1.number }
+}
+
+func bumpCount(_ id: String) {
+    var usage = loadUsage()
+    var counts = usage["counts"] as? [String: Int] ?? [:]
+    counts[id, default: 0] += 1
+    usage["counts"] = counts
+    saveUsage(usage)
+}
+
+func currentThemeID() -> String? {
+    let path = (stateRoot as NSString).appendingPathComponent("theme/theme.json")
+    guard let data = FileManager.default.contents(atPath: path),
+          let meta = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else { return nil }
+    return meta["id"] as? String
+}
+
+final class FlippedView: NSView {
+    override var isFlipped: Bool { true }
+}
+
+
+// MARK: - 从图片新建主题
+
+func clamp(_ v: Double, _ lo: Double, _ hi: Double) -> Double { min(hi, max(lo, v)) }
+
+func hsvHex(_ h: Double, _ s: Double, _ v: Double) -> String {
+    let hh = h.truncatingRemainder(dividingBy: 1.0) * 6
+    let i = Int(floor(hh))
+    let f = hh - Double(i)
+    let p = v * (1 - s), q = v * (1 - f * s), t = v * (1 - (1 - f) * s)
+    let rgb: (Double, Double, Double)
+    switch (i % 6) {
+    case 0: rgb = (v, t, p)
+    case 1: rgb = (q, v, p)
+    case 2: rgb = (p, v, t)
+    case 3: rgb = (p, q, v)
+    case 4: rgb = (t, p, v)
+    default: rgb = (v, p, q)
+    }
+    return String(format: "#%02x%02x%02x", Int(rgb.0 * 255), Int(rgb.1 * 255), Int(rgb.2 * 255))
+}
+
+func cgImage(from url: URL) -> CGImage? {
+    guard let src = CGImageSourceCreateWithURL(url as CFURL, nil) else { return nil }
+    return CGImageSourceCreateImageAtIndex(src, 0, nil)
+}
+
+func bitmapContext(_ w: Int, _ h: Int) -> CGContext? {
+    CGContext(data: nil, width: w, height: h, bitsPerComponent: 8, bytesPerRow: w * 4,
+              space: CGColorSpaceCreateDeviceRGB(),
+              bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)
+}
+
+func averageColor(_ cg: CGImage) -> (Double, Double, Double)? {
+    guard let ctx = bitmapContext(1, 1) else { return nil }
+    ctx.interpolationQuality = .medium
+    ctx.draw(cg, in: CGRect(x: 0, y: 0, width: 1, height: 1))
+    guard let data = ctx.data else { return nil }
+    let p = data.bindMemory(to: UInt8.self, capacity: 4)
+    return (Double(p[0]) / 255, Double(p[1]) / 255, Double(p[2]) / 255)
+}
+
+func rgbToHSV(_ r: Double, _ g: Double, _ b: Double) -> (Double, Double, Double) {
+    let mx = max(r, g, b), mn = min(r, g, b), d = mx - mn
+    var h = 0.0
+    if d > 0.0001 {
+        if mx == r { h = ((g - b) / d).truncatingRemainder(dividingBy: 6) }
+        else if mx == g { h = (b - r) / d + 2 }
+        else { h = (r - g) / d + 4 }
+        h /= 6
+        if h < 0 { h += 1 }
+    }
+    return (h, mx == 0 ? 0 : d / mx, mx)
+}
+
+func palette(from cg: CGImage) -> [String: String] {
+    var bins = [Double](repeating: 0, count: 24)
+    var vivid = (s: 0.0, h: 0.0, v: 0.0)
+    var brightest = (score: 0.0, h: 0.0, s: 0.0, v: 0.0)
+    var sumS = 0.0, sumV = 0.0, count = 0.0
+    if let ctx = bitmapContext(40, 40) {
+        ctx.interpolationQuality = .medium
+        ctx.draw(cg, in: CGRect(x: 0, y: 0, width: 40, height: 40))
+        if let data = ctx.data {
+            let p = data.bindMemory(to: UInt8.self, capacity: 40 * 40 * 4)
+            for i in stride(from: 0, to: 40 * 40 * 4, by: 4) {
+                let (h, s, v) = rgbToHSV(Double(p[i]) / 255, Double(p[i + 1]) / 255, Double(p[i + 2]) / 255)
+                if v < 0.06 { continue }
+                let w = s * (0.35 + v)
+                bins[min(23, Int(h * 24))] += w
+                sumS += s; sumV += v; count += 1
+                let vividScore = s * (0.5 + v)
+                if vividScore > vivid.s { vivid = (s, h, v) }
+                let brightScore = v * (0.3 + s)
+                if brightScore > brightest.score { brightest = (brightScore, h, s, v) }
+            }
+        }
+    }
+    var domBin = 0
+    for (i, w) in bins.enumerated() where w > bins[domBin] { domBin = i }
+    let domH = (Double(domBin) + 0.5) / 24
+    let avgS = count > 0 ? sumS / count : 0.4
+    let avgV = count > 0 ? sumV / count : 0.5
+
+    // 次要色相：离强调色最远的强势色相
+    var secBin = -1, secW = -1.0
+    for (i, w) in bins.enumerated() where w > 0 {
+        let h = (Double(i) + 0.5) / 24
+        var dist = abs(h - vivid.h); dist = min(dist, 1 - dist)
+        if dist > 0.18 && w * dist > secW { secW = w * dist; secBin = i }
+    }
+    let secH = secBin >= 0 ? (Double(secBin) + 0.5) / 24 : (vivid.h + 0.5).truncatingRemainder(dividingBy: 1)
+
+    let accentS = clamp(max(0.45, vivid.s), 0, 1)
+    let accentV = clamp(vivid.v, 0.62, 0.86)
+    let accentHex = hsvHex(vivid.h, accentS, accentV)
+    let accentRGB = (Double(Int(accentHex.dropFirst(1).prefix(2), radix: 16) ?? 0) / 255,
+                     Double(Int(accentHex.dropFirst(3).prefix(2), radix: 16) ?? 0) / 255,
+                     Double(Int(accentHex.dropFirst(5).prefix(2), radix: 16) ?? 0) / 255)
+    return [
+        "background": hsvHex(domH, min(0.55, avgS * 0.7), 0.055),
+        "panel": hsvHex(domH, min(0.5, avgS * 0.6), 0.10),
+        "panelAlt": hsvHex(domH, min(0.45, avgS * 0.55), 0.14),
+        "accent": accentHex,
+        "accentAlt": hsvHex(vivid.h, max(0.25, vivid.s * 0.55), 0.93),
+        "secondary": hsvHex(secH, 0.5, 0.68),
+        "highlight": hsvHex(brightest.h, max(0.3, brightest.s * 0.7), 0.92),
+        "text": hsvHex(domH, 0.055, 0.965),
+        "muted": hsvHex(domH, 0.14, 0.68),
+        "line": String(format: "rgba(%d, %d, %d, .28)",
+                       Int(accentRGB.0 * 255), Int(accentRGB.1 * 255), Int(accentRGB.2 * 255)),
+        "_avgV": String(avgV),
+    ]
+}
+
+func paddedWide(_ cg: CGImage) -> CGImage {
+    let ratio = Double(cg.width) / Double(cg.height)
+    if ratio >= 1.45 { return cg }
+    let W = 2400, H = 1350
+    guard let ctx = bitmapContext(W, H) else { return cg }
+    let avg = averageColor(cg) ?? (0.06, 0.06, 0.09)
+    ctx.setFillColor(red: avg.0 * 0.35, green: avg.1 * 0.35, blue: avg.2 * 0.35, alpha: 1)
+    ctx.fill(CGRect(x: 0, y: 0, width: W, height: H))
+    let sh = CGFloat(H), sw = sh * CGFloat(ratio)
+    ctx.draw(cg, in: CGRect(x: (CGFloat(W) - sw) / 2, y: 0, width: sw, height: sh))
+    return ctx.makeImage() ?? cg
+}
+
+func jpegData(_ cg: CGImage, quality: Double = 0.88) -> Data? {
+    let data = NSMutableData()
+    guard let dest = CGImageDestinationCreateWithData(data, "public.jpeg" as CFString, 1, nil) else { return nil }
+    CGImageDestinationAddImage(dest, cg, [kCGImageDestinationLossyCompressionQuality: quality] as CFDictionary)
+    guard CGImageDestinationFinalize(dest) else { return nil }
+    return data as Data
+}
+
+func makeTheme(from url: URL, index: Int) -> String? {
+    guard let cg = cgImage(from: url) else { return nil }
+    let wide = paddedWide(cg)
+    guard let data = jpegData(wide), data.count > 0, data.count < 10 * 1024 * 1024 else { return nil }
+    let fm = FileManager.default
+    let ts = Int(Date().timeIntervalSince1970)
+    let id = "img-user-\(ts)-\(index)"
+    let dir = (themesRoot as NSString).appendingPathComponent(id)
+    try? fm.createDirectory(atPath: dir, withIntermediateDirectories: true)
+    let imgPath = (dir as NSString).appendingPathComponent("background.jpg")
+    do { try data.write(to: URL(fileURLWithPath: imgPath)) } catch { return nil }
+
+    var colors = palette(from: wide)
+    colors.removeValue(forKey: "_avgV")
+    let rawName = url.deletingPathExtension().lastPathComponent
+    let name = rawName.isEmpty ? "我的壁纸 \(index)" : rawName
+    let theme: [String: Any] = [
+        "schemaVersion": 1,
+        "id": id,
+        "name": name,
+        "brandSubtitle": "CODEX DREAM SKIN",
+        "tagline": "这一张，是我自己放进来的。",
+        "projectPrefix": "选择项目 · ",
+        "projectLabel": "◇  选择项目",
+        "statusText": "DREAM SKIN ONLINE",
+        "quote": "MAKE SOMETHING WONDERFUL",
+        "image": "background.jpg",
+        "appearance": "dark",
+        "art": ["focusX": 0.4, "focusY": 0.4, "safeArea": "right", "taskMode": "full"],
+        "colors": colors,
+        "promoTitle": "Codex Dream Skin",
+        "promoSub": name,
+        "promoUrl": "https://github.com/Fei-Away/Codex-Dream-Skin",
+    ]
+    if let json = try? JSONSerialization.data(withJSONObject: theme, options: [.prettyPrinted]) {
+        try? json.write(to: URL(fileURLWithPath: (dir as NSString).appendingPathComponent("theme.json")))
+    } else { return nil }
+    return id
+}
+
+
+final class PillButton: NSView {
+    private let label = NSTextField(labelWithString: "")
+    var onClick: (() -> Void)?
+    private var accent = false
+
+    init(title: String, width: CGFloat, accent: Bool = false) {
+        self.accent = accent
+        super.init(frame: NSRect(x: 0, y: 0, width: width, height: 30))
+        wantsLayer = true
+        layer?.cornerRadius = 9
+        label.frame = NSRect(x: 0, y: 5, width: width, height: 20)
+        label.alignment = .center
+        label.font = NSFont.systemFont(ofSize: 12.5, weight: .semibold)
+        label.stringValue = title
+        addSubview(label)
+        refresh()
+    }
+    required init?(coder: NSCoder) { fatalError() }
+
+    func setTitle(_ t: String, accent on: Bool) {
+        label.stringValue = t
+        accent = on
+        refresh()
+    }
+
+    private func refresh() {
+        layer?.backgroundColor = (accent ? NSColor(red: 0.86, green: 0.47, blue: 0.32, alpha: 1)
+                                        : NSColor(white: 0.42, alpha: 1)).cgColor
+        label.textColor = NSColor(white: 0.98, alpha: 1)
+    }
+
+    override func mouseDown(with event: NSEvent) { onClick?() }
+}
+
+// MARK: - 卡片
+
+final class CardView: NSView {
+    let theme: Theme
+    let isFavorite: Bool
+    let isCurrent: Bool
+    var onSelect: (() -> Void)?
+
+    init(theme: Theme, isFavorite: Bool, isCurrent: Bool, onSelect: @escaping () -> Void) {
+        self.theme = theme
+        self.isFavorite = isFavorite
+        self.isCurrent = isCurrent
+        self.onSelect = onSelect
+        super.init(frame: NSRect(x: 0, y: 0, width: 226, height: 208))
+        wantsLayer = true
+        layer?.cornerRadius = 14
+        layer?.backgroundColor = NSColor(white: isCurrent ? 0.34 : 0.29, alpha: 1).cgColor
+        layer?.borderWidth = isCurrent ? 2 : 1
+        layer?.borderColor = (isCurrent ? NSColor(red: 0.98, green: 0.58, blue: 0.38, alpha: 1)
+                                         : NSColor(white: 0.42, alpha: 1)).cgColor
+
+        let iv = NSImageView(frame: NSRect(x: 10, y: 58, width: 206, height: 128))
+        iv.image = NSImage(contentsOfFile: theme.imagePath)
+        iv.imageScaling = .scaleProportionallyUpOrDown
+        iv.wantsLayer = true
+        iv.layer?.cornerRadius = 8
+        iv.layer?.masksToBounds = true
+        addSubview(iv)
+
+        let badge = NSTextField(labelWithString: String(format: "#%02d", theme.number))
+        badge.frame = NSRect(x: 18, y: 172, width: 70, height: 20)
+        badge.font = NSFont.monospacedDigitSystemFont(ofSize: 13, weight: .bold)
+        badge.textColor = NSColor(red: 1.0, green: 0.72, blue: 0.52, alpha: 1)
+        addSubview(badge)
+
+        let name = NSTextField(labelWithString: theme.name)
+        name.frame = NSRect(x: 10, y: 30, width: 206, height: 20)
+        name.font = NSFont.systemFont(ofSize: 12.5, weight: .medium)
+        name.textColor = NSColor(white: 0.99, alpha: 1)
+        name.lineBreakMode = .byTruncatingTail
+        addSubview(name)
+
+        var sub = "用过 \(theme.count) 次"
+        if isFavorite && theme.count > 0 { sub += "  ·  ★ 最爱" }
+        if isCurrent { sub += "  ·  当前" }
+        let subLabel = NSTextField(labelWithString: sub)
+        subLabel.frame = NSRect(x: 10, y: 10, width: 206, height: 16)
+        subLabel.font = NSFont.systemFont(ofSize: 11)
+        subLabel.textColor = NSColor(white: 0.80, alpha: 1)
+        subLabel.lineBreakMode = .byTruncatingTail
+        addSubview(subLabel)
+    }
+
+    required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
+
+    override func mouseDown(with event: NSEvent) { onSelect?() }
+}
+
+// MARK: - 主程序
+
+final class AppDelegate: NSObject, NSApplicationDelegate {
+    var window: NSWindow!
+    var themes: [Theme] = []
+    var grid: NSView!
+    var scroll: NSScrollView!
+    var randomToggle: NSButton!
+    var randomPill: PillButton!
+    var randomOn = false
+    var intervalPopup: NSPopUpButton!
+    var statusLabel: NSTextField!
+    var applying = false
+    var randomTimer: Timer?
+    var lastRandomAt = Date()
+    var lastCurrent: String?
+
+    func applicationDidFinishLaunching(_ notification: Notification) {
+        buildUI()
+        themes = discoverThemes()
+        lastCurrent = currentThemeID()
+        reloadGrid()
+        startRandomTimer()
+    }
+
+    func buildUI() {
+        window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 1000, height: 720),
+                          styleMask: [.titled, .closable, .miniaturizable, .resizable],
+                          backing: .buffered, defer: false)
+        window.title = "gpt壁纸"
+        window.center()
+        window.backgroundColor = NSColor(white: 0.23, alpha: 1)
+
+        let root = NSView(frame: NSRect(x: 0, y: 0, width: 1000, height: 720))
+        root.wantsLayer = true
+        root.layer?.backgroundColor = NSColor(white: 0.23, alpha: 1).cgColor
+        window.contentView = root
+
+        let title = NSTextField(labelWithString: "gpt壁纸")
+        title.frame = NSRect(x: 24, y: 668, width: 200, height: 30)
+        title.font = NSFont.systemFont(ofSize: 22, weight: .bold)
+        title.textColor = NSColor(white: 0.99, alpha: 1)
+        root.addSubview(title)
+
+        let hint = NSTextField(labelWithString: "点任意一张切换 · 编号固定 · 使用次数自动累计")
+        hint.frame = NSRect(x: 24, y: 646, width: 520, height: 18)
+        hint.font = NSFont.systemFont(ofSize: 12)
+        hint.textColor = NSColor(white: 0.74, alpha: 1)
+        root.addSubview(hint)
+
+        let addBtn = PillButton(title: "＋ 添加壁纸", width: 122)
+        addBtn.frame.origin = NSPoint(x: 842, y: 662)
+        addBtn.onClick = { [weak self] in self?.addWallpapers() }
+        root.addSubview(addBtn)
+
+        let togglePill = PillButton(title: "随机更换：关", width: 128)
+        togglePill.frame.origin = NSPoint(x: 586, y: 662)
+        togglePill.onClick = { [weak self] in self?.toggleRandom() }
+        randomToggle = NSButton()
+        randomToggle.isHidden = true
+        randomToggle.state = .off
+        randomPill = togglePill
+        root.addSubview(togglePill)
+        root.addSubview(randomToggle)
+
+        intervalPopup = NSPopUpButton(frame: NSRect(x: 726, y: 663, width: 104, height: 28), pullsDown: false)
+        for m in [5, 10, 30, 60, 120] { intervalPopup.addItem(withTitle: "每 \(m) 分钟") }
+        intervalPopup.selectItem(at: 2)
+        intervalPopup.bezelColor = NSColor(white: 0.42, alpha: 1)
+        intervalPopup.target = self
+        intervalPopup.action = #selector(intervalChanged(_:))
+        root.addSubview(intervalPopup)
+
+        statusLabel = NSTextField(labelWithString: "")
+        statusLabel.frame = NSRect(x: 24, y: 618, width: 950, height: 20)
+        statusLabel.font = NSFont.systemFont(ofSize: 12)
+        statusLabel.textColor = NSColor(white: 0.82, alpha: 1)
+        root.addSubview(statusLabel)
+
+        scroll = NSScrollView(frame: NSRect(x: 16, y: 16, width: 968, height: 592))
+        scroll.hasVerticalScroller = true
+        scroll.drawsBackground = false
+        scroll.autohidesScrollers = true
+        grid = FlippedView(frame: NSRect(x: 0, y: 0, width: 950, height: 600))
+        grid.wantsLayer = true
+        scroll.documentView = grid
+        root.addSubview(scroll)
+
+        window.makeKeyAndOrderFront(nil)
+        NSApp.activate(ignoringOtherApps: true)
+
+        // 恢复开关状态
+        let usage = loadUsage()
+        if let r = usage["random"] as? [String: Any] {
+            let on = (r["enabled"] as? Bool) ?? false
+            randomOn = on
+            randomPill.setTitle(on ? "随机更换：开" : "随机更换：关", accent: on)
+            if let m = r["intervalMinutes"] as? Int,
+               let idx = [5, 10, 30, 60, 120].firstIndex(of: m) {
+                intervalPopup.selectItem(at: idx)
+            }
+        }
+        statusLabel.stringValue = "共 \(themes.count) 套壁纸"
+    }
+
+    func reloadGrid() {
+        themes = discoverThemes()
+        for v in grid.subviews { v.removeFromSuperview() }
+        let favorite = themes.max(by: { $0.count < $1.count })
+        let favID = (favorite?.count ?? 0) > 0 ? favorite?.id : nil
+        let current = currentThemeID()
+        lastCurrent = current
+
+        let perRow = 4, cardW = 226, cardH = 208, gap = 12, pad = 8
+        var row = 0, col = 0
+        for t in themes {
+            let card = CardView(theme: t, isFavorite: t.id == favID, isCurrent: t.id == current) { [weak self] in
+                self?.apply(t)
+            }
+            card.frame.origin = NSPoint(x: pad + col * (cardW + gap),
+                                        y: pad + row * (cardH + gap))
+            grid.addSubview(card)
+            col += 1
+            if col == perRow { col = 0; row += 1 }
+        }
+        let rows = max(1, (themes.count + perRow - 1) / perRow)
+        grid.frame = NSRect(x: 0, y: 0, width: 950,
+                            height: CGFloat(pad * 2 + rows * cardH + (rows - 1) * gap))
+        var cur = ""
+        if let c = themes.first(where: { $0.id == current }) {
+            cur = "当前：#\(String(format: "%02d", c.number)) \(c.name)"
+        }
+        statusLabel.stringValue = "共 \(themes.count) 套壁纸" + (cur.isEmpty ? "" : "　·　" + cur)
+    }
+
+    @objc func addWallpapers() {
+        let panel = NSOpenPanel()
+        panel.title = "选择要添加的壁纸"
+        panel.message = "可以一次选多张图片，会自动生成配套配色并加入图库"
+        panel.allowsMultipleSelection = true
+        panel.canChooseDirectories = false
+        panel.canChooseFiles = true
+        panel.allowedContentTypes = [.png, .jpeg, .webP, .heic, .tiff, .gif, .bmp]
+        panel.begin { [weak self] resp in
+            guard let self, resp == .OK else { return }
+            var added = 0
+            for (i, url) in panel.urls.enumerated() {
+                if makeTheme(from: url, index: i + 1) != nil { added += 1 }
+            }
+            self.reloadGrid()
+            self.statusLabel.stringValue = added > 0
+                ? "已添加 \(added) 张壁纸，点卡片即可切换"
+                : "没有添加成功，请确认是有效图片"
+        }
+    }
+
+    func toggleRandom() {
+        let turningOn = !randomOn
+        randomOn = turningOn
+        randomPill.setTitle(turningOn ? "随机更换：开" : "随机更换：关", accent: turningOn)
+        var usage = loadUsage()
+        usage["random"] = ["enabled": turningOn, "intervalMinutes": intervalMinutes()]
+        saveUsage(usage)
+        lastRandomAt = Date()
+        statusLabel.stringValue = turningOn
+            ? "随机更换已开启，每 \(intervalMinutes()) 分钟切一次"
+            : "随机更换已关闭"
+    }
+
+    @objc func intervalChanged(_ sender: NSPopUpButton) {
+        var usage = loadUsage()
+        let enabled = (usage["random"] as? [String: Any])?["enabled"] as? Bool ?? false
+        usage["random"] = ["enabled": enabled, "intervalMinutes": intervalMinutes()]
+        saveUsage(usage)
+        lastRandomAt = Date()
+    }
+
+    func intervalMinutes() -> Int {
+        [5, 10, 30, 60, 120][max(0, min(4, intervalPopup.indexOfSelectedItem))]
+    }
+
+    func startRandomTimer() {
+        randomTimer = Timer.scheduledTimer(withTimeInterval: 20, repeats: true) { [weak self] _ in
+            guard let self, self.randomOn, !self.applying else { return }
+            let elapsed = Date().timeIntervalSince(self.lastRandomAt)
+            if elapsed >= Double(self.intervalMinutes()) * 60 {
+                self.lastRandomAt = Date()
+                self.pickRandom()
+            }
+        }
+    }
+
+    func pickRandom() {
+        let others = themes.filter { $0.id != lastCurrent }
+        guard let pick = others.randomElement() else { return }
+        apply(pick, isRandom: true)
+    }
+
+    func apply(_ theme: Theme, isRandom: Bool = false) {
+        if applying { return }
+        applying = true
+        statusLabel.stringValue = "正在应用 #\(String(format: "%02d", theme.number)) \(theme.name)…"
+        let script = switchScript
+        DispatchQueue.global(qos: .userInitiated).async { [weak self] in
+            let p = Process()
+            p.executableURL = URL(fileURLWithPath: "/bin/bash")
+            p.arguments = [script, "--id", theme.id]
+            p.standardOutput = Pipe()
+            p.standardError = Pipe()
+            var ok = false
+            do { try p.run(); p.waitUntilExit(); ok = p.terminationStatus == 0 } catch { ok = false }
+            DispatchQueue.main.async {
+                guard let self else { return }
+                self.applying = false
+                if ok {
+                    bumpCount(theme.id)
+                    self.reloadGrid()
+                    self.statusLabel.stringValue = "已切换：#\(String(format: "%02d", theme.number)) \(theme.name)"
+                        + (isRandom ? "（随机）" : "")
+                } else {
+                    self.statusLabel.stringValue = "切换失败：#\(String(format: "%02d", theme.number)) \(theme.name)"
+                }
+            }
+        }
+    }
+}
+
+// MARK: - 自检模式
+
+if CommandLine.arguments.contains("--selftest") {
+    let themes = discoverThemes()
+    print("themes: \(themes.count)")
+    for t in themes.prefix(5) {
+        print("  #\(t.number) \(t.name) count=\(t.count)")
+    }
+    print("current: \(currentThemeID() ?? "none")")
+    exit(0)
+}
+
+if let idx = CommandLine.arguments.firstIndex(of: "--import"),
+   idx + 1 < CommandLine.arguments.count {
+    let url = URL(fileURLWithPath: CommandLine.arguments[idx + 1])
+    if let id = makeTheme(from: url, index: 1) { print("created \(id)") }
+    else { print("failed") }
+    exit(0)
+}
+
+if let idx = CommandLine.arguments.firstIndex(of: "--apply"),
+   idx + 1 < CommandLine.arguments.count {
+    let themeID = CommandLine.arguments[idx + 1]
+    let p = Process()
+    p.executableURL = URL(fileURLWithPath: "/bin/bash")
+    p.arguments = [switchScript, "--id", themeID]
+    p.standardOutput = FileHandle.nullDevice
+    p.standardError = FileHandle.nullDevice
+    do {
+        try p.run()
+        p.waitUntilExit()
+        if p.terminationStatus == 0 { bumpCount(themeID); print("applied \(themeID)") }
+        else { print("failed \(p.terminationStatus)") }
+    } catch { print("error \(error)") }
+    exit(0)
+}
+
+if let idx = CommandLine.arguments.firstIndex(of: "--snapshot"),
+   idx + 1 < CommandLine.arguments.count {
+    _ = NSApplication.shared
+    let d = AppDelegate()
+    d.buildUI()
+    d.themes = discoverThemes()
+    d.reloadGrid()
+    d.window.contentView?.layoutSubtreeIfNeeded()
+    if let view = d.window.contentView,
+       let rep = view.bitmapImageRepForCachingDisplay(in: view.bounds) {
+        view.cacheDisplay(in: view.bounds, to: rep)
+        if let data = rep.representation(using: .png, properties: [:]) {
+            try? data.write(to: URL(fileURLWithPath: CommandLine.arguments[idx + 1]))
+            print("snapshot written")
+        }
+    }
+    exit(0)
+}
+
+let app = NSApplication.shared
+let delegate = AppDelegate()
+app.delegate = delegate
+app.setActivationPolicy(.regular)
+app.appearance = NSAppearance(named: .darkAqua)
+app.run()
