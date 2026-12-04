@@ -53,4 +53,5 @@ jobs:
           files: |
             ${{ runner.temp }}/out/gpt-wallpaper-macos.zip
             ${{ runner.temp }}/out/gpt-wallpaper-macos.zip.sha256
-          generate_release_notes: true
+          body_path: .github/release-notes.md
+          overwrite_files: true
