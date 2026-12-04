@@ -314,8 +314,7 @@ func makeTheme(from url: URL, index: Int, forcedID: String? = nil, forcedName: S
         data = jpg
     }
     let fm = FileManager.default
-    let ts = Int(Date().timeIntervalSince1970)
-    let id = forcedID ?? "img-user-\(ts)-\(index)"
+    let id = forcedID ?? "img-user-\(UUID().uuidString.prefix(8).lowercased())"
     let dir = (themesRoot as NSString).appendingPathComponent(id)
     try? fm.createDirectory(atPath: dir, withIntermediateDirectories: true)
     let imgName = gifData == nil ? "background.jpg" : "background.gif"
@@ -1596,7 +1595,11 @@ if CommandLine.arguments.contains("--seed") {
 if let idx = CommandLine.arguments.firstIndex(of: "--import"),
    idx + 1 < CommandLine.arguments.count {
     let url = URL(fileURLWithPath: CommandLine.arguments[idx + 1])
-    if let id = makeTheme(from: url, index: 1) { print("created \(id)") }
+    var forced: String? = nil
+    if let j = CommandLine.arguments.firstIndex(of: "--name"), j + 1 < CommandLine.arguments.count {
+        forced = CommandLine.arguments[j + 1]
+    }
+    if let id = makeTheme(from: url, index: 1, forcedName: forced) { print("created \(id)") }
     else { print("failed") }
     exit(0)
 }
