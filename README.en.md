@@ -7,6 +7,9 @@ flow that turns any image into a matching theme pack.
 [中文说明](README.md)
 
 [![build](https://github.com/08meteor/gpt-wallpaper/actions/workflows/build.yml/badge.svg)](https://github.com/08meteor/gpt-wallpaper/actions/workflows/build.yml)
+[![release](https://img.shields.io/github/v/release/08meteor/gpt-wallpaper)](https://github.com/08meteor/gpt-wallpaper/releases/latest)
+
+**⬇️ [Download the latest gpt-wallpaper-macos.zip](https://github.com/08meteor/gpt-wallpaper/releases/latest)** (unzip to get `gpt壁纸.app`, no build needed)
 
 > ## Important: this is a derivative tool, not the original software
 >

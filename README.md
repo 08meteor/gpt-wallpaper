@@ -3,6 +3,9 @@
 [English](README.en.md)
 
 [![build](https://github.com/08meteor/gpt-wallpaper/actions/workflows/build.yml/badge.svg)](https://github.com/08meteor/gpt-wallpaper/actions/workflows/build.yml)
+[![release](https://img.shields.io/github/v/release/08meteor/gpt-wallpaper)](https://github.com/08meteor/gpt-wallpaper/releases/latest)
+
+**⬇️ [下载最新版 gpt-wallpaper-macos.zip](https://github.com/08meteor/gpt-wallpaper/releases/latest)**（解压即得 `gpt壁纸.app`，无需编译）
 
 一个 macOS 原生壁纸管理器：给自己的 [Codex Dream Skin](https://github.com/Fei-Away/Codex-Dream-Skin) 图库换壁纸，
 带编号、使用次数统计、★ 最爱、定时随机切换，以及「添加壁纸」——选几张图就自动生成配套配色主题。
