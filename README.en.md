@@ -37,7 +37,7 @@ flow that turns any image into a matching theme pack.
 | #07 White Dragon Night | #11 Moonlit Neon | #12 Neon Sakura |
 | #14 Spring Blossom | #15 Stardust Night | #19 Late-night Selfie |
 
-Import them with **＋ Add wallpaper**. See [wallpapers/README.md](wallpapers/README.md).
+**They ship inside the app**: imported automatically on first launch, no manual step needed. You can still use **＋ Add wallpaper** for your own images — see [wallpapers/README.md](wallpapers/README.md).
 
 ## Download
 

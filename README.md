@@ -34,7 +34,7 @@
 | #07 GPT娘 · 白龙月夜 | #11 白龙娘 · 月悬霓城 | #12 白龙娘 · 霓樱夜雨 |
 | #14 白龙娘 · 樱岸春昼 | #15 白龙娘 · 星屑长夜 | #19 白龙娘 · 深夜自拍 |
 
-点「＋ 添加壁纸」选中即可导入，详见 [wallpapers/README.md](wallpapers/README.md)。
+**这 9 张已内置进 App**：首次启动会自动导入到图库，装好即用；也可以点「＋ 添加壁纸」手动再导入，详见 [wallpapers/README.md](wallpapers/README.md)。
 
 ## 下载
 

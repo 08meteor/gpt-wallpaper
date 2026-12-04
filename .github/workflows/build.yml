@@ -63,15 +63,11 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           set -euo pipefail
+          # 只接受「同一个 commit」的成功构建，避免发布旧产物
           RID=$(gh run list --workflow build.yml --commit "$GITHUB_SHA" --status success \
                   --limit 1 --json databaseId --jq '.[0].databaseId // empty')
           if [ -z "$RID" ]; then
-            echo "no successful run for this commit, falling back to latest main build"
-            RID=$(gh run list --workflow build.yml --branch main --status success \
-                    --limit 1 --json databaseId --jq '.[0].databaseId // empty')
-          fi
-          if [ -z "$RID" ]; then
-            echo "::error::no successful build found to release"
+            echo "::error::no successful macOS build for this commit yet; 等 macOS runner 跑完再重推 tag"
             exit 1
           fi
           echo "run_id=$RID" >> "$GITHUB_OUTPUT"

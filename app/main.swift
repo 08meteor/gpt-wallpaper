@@ -222,13 +222,13 @@ func jpegData(_ cg: CGImage, quality: Double = 0.88) -> Data? {
     return data as Data
 }
 
-func makeTheme(from url: URL, index: Int) -> String? {
+func makeTheme(from url: URL, index: Int, forcedID: String? = nil, forcedName: String? = nil) -> String? {
     guard let cg = cgImage(from: url) else { return nil }
     let wide = paddedWide(cg)
     guard let data = jpegData(wide), data.count > 0, data.count < 10 * 1024 * 1024 else { return nil }
     let fm = FileManager.default
     let ts = Int(Date().timeIntervalSince1970)
-    let id = "img-user-\(ts)-\(index)"
+    let id = forcedID ?? "img-user-\(ts)-\(index)"
     let dir = (themesRoot as NSString).appendingPathComponent(id)
     try? fm.createDirectory(atPath: dir, withIntermediateDirectories: true)
     let imgPath = (dir as NSString).appendingPathComponent("background.jpg")
@@ -237,7 +237,7 @@ func makeTheme(from url: URL, index: Int) -> String? {
     var colors = palette(from: wide)
     colors.removeValue(forKey: "_avgV")
     let rawName = url.deletingPathExtension().lastPathComponent
-    let name = rawName.isEmpty ? "我的壁纸 \(index)" : rawName
+    let name = forcedName ?? (rawName.isEmpty ? "我的壁纸 \(index)" : rawName)
     let theme: [String: Any] = [
         "schemaVersion": 1,
         "id": id,
@@ -295,6 +295,56 @@ final class PillButton: NSView {
     }
 
     override func mouseDown(with event: NSEvent) { onClick?() }
+}
+
+
+// MARK: - 首次启动导入内置壁纸
+
+func existingThemeNames() -> Set<String> {
+    var names = Set<String>()
+    if let dirs = try? FileManager.default.contentsOfDirectory(atPath: themesRoot) {
+        for dir in dirs {
+            let metaPath = ((themesRoot as NSString).appendingPathComponent(dir) as NSString)
+                .appendingPathComponent("theme.json")
+            if let data = FileManager.default.contents(atPath: metaPath),
+               let meta = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+               let name = meta["name"] as? String {
+                names.insert(name)
+            }
+        }
+    }
+    return names
+}
+
+@discardableResult
+func seedBundledWallpapers() -> Int {
+    guard let res = Bundle.main.resourcePath else { return 0 }
+    let dir = (res as NSString).appendingPathComponent("Wallpapers")
+    let indexPath = (dir as NSString).appendingPathComponent("index.json")
+    guard let data = FileManager.default.contents(atPath: indexPath),
+          let obj = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+          let list = obj["wallpapers"] as? [[String: Any]] else { return 0 }
+
+    var usage = loadUsage()
+    if (usage["bundledSeed"] as? String) == "1" { return 0 }
+
+    let have = existingThemeNames()
+    var added = 0
+    for (i, item) in list.enumerated() {
+        guard let file = item["file"] as? String,
+              let name = item["name"] as? String else { continue }
+        if have.contains(name) { continue }          // 已有同名主题，跳过（避免重复）
+        let num = item["number"] as? Int ?? (i + 1)
+        let id = String(format: "img-bundled-%02d", num)
+        let src = (dir as NSString).appendingPathComponent(file)
+        if makeTheme(from: URL(fileURLWithPath: src), index: num,
+                     forcedID: id, forcedName: name) != nil {
+            added += 1
+        }
+    }
+    usage["bundledSeed"] = "1"
+    saveUsage(usage)
+    return added
 }
 
 // MARK: - 卡片
@@ -374,6 +424,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         buildUI()
+        seedBundledWallpapers()
         themes = discoverThemes()
         lastCurrent = currentThemeID()
         reloadGrid()
@@ -591,6 +642,12 @@ if CommandLine.arguments.contains("--selftest") {
         print("  #\(t.number) \(t.name) count=\(t.count)")
     }
     print("current: \(currentThemeID() ?? "none")")
+    exit(0)
+}
+
+if CommandLine.arguments.contains("--seed") {
+    let n = seedBundledWallpapers()
+    print("seeded \(n)")
     exit(0)
 }
 

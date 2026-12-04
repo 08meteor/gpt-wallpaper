@@ -45,5 +45,12 @@ cat > "$OUT/Contents/Info.plist" <<'PLIST'
 </dict></plist>
 PLIST
 
+# 内置初始壁纸（仓库根目录 wallpapers/）
+if [ -d ../wallpapers ]; then
+  mkdir -p "$OUT/Contents/Resources/Wallpapers"
+  cp ../wallpapers/[0-9]*.jpg ../wallpapers/index.json "$OUT/Contents/Resources/Wallpapers/" 2>/dev/null || true
+  echo "==> 内置壁纸：$(ls "$OUT/Contents/Resources/Wallpapers"/*.jpg 2>/dev/null | wc -l | tr -d ' ') 张"
+fi
+
 codesign -s - --force --deep "$OUT" >/dev/null 2>&1 || true
 echo "==> 完成：$OUT"
