@@ -66,6 +66,8 @@ blocks it, right-click the app → **Open**, or use System Settings → Privacy 
 | Random rotation | On/off toggle with interval (5/10/30/60/120 min) |
 | ＋ Add wallpaper | Native multi-select panel; converts, pads to 16:9, extracts a palette, writes `theme.json` |
 | Gray UI | Neutral gray, readable in both light and dark system appearance |
+| Three palettes | White / gray / black, optionally following the system appearance |
+| Panel blur | Slider for the ChatGPT panel glass blur (0–30 px, 0 disables) |
 | Favorites (♥) | Heart badge at the bottom-right; **favorites pin to the top** without changing their numbers |
 | Rename / renumber | Right-click a card → *Rename…* / *Change number…*; conflicting numbers swap automatically |
 

@@ -293,13 +293,105 @@ final class PillButton: NSView {
 
     private func refresh() {
         layer?.backgroundColor = (accent ? NSColor(red: 0.86, green: 0.47, blue: 0.32, alpha: 1)
-                                        : NSColor(white: 0.42, alpha: 1)).cgColor
-        label.textColor = NSColor(white: 0.98, alpha: 1)
+                                        : PAL.pillBg).cgColor
+        label.textColor = accent ? NSColor(white: 0.99, alpha: 1) : PAL.pillText
     }
 
     override func mouseDown(with event: NSEvent) { onClick?() }
 }
 
+
+
+// MARK: - 界面配色
+
+enum UIStyle: String {
+    case system, white, gray, black
+    var label: String {
+        switch self {
+        case .system: return "跟随系统"
+        case .white:  return "白"
+        case .gray:   return "灰"
+        case .black:  return "黑"
+        }
+    }
+    static let ordered: [UIStyle] = [.system, .white, .gray, .black]
+}
+
+struct Palette {
+    var window: NSColor
+    var card: NSColor
+    var cardCurrent: NSColor
+    var border: NSColor
+    var borderCurrent: NSColor
+    var text: NSColor
+    var sub: NSColor
+    var hint: NSColor
+    var badge: NSColor
+    var heartStroke: NSColor
+    var heartFillBg: NSColor
+    var pillBg: NSColor
+    var pillText: NSColor
+}
+
+let PALETTE_GRAY = Palette(
+    window: NSColor(white: 0.23, alpha: 1),
+    card: NSColor(white: 0.29, alpha: 1),
+    cardCurrent: NSColor(white: 0.34, alpha: 1),
+    border: NSColor(white: 0.42, alpha: 1),
+    borderCurrent: NSColor(red: 0.98, green: 0.58, blue: 0.38, alpha: 1),
+    text: NSColor(white: 0.99, alpha: 1),
+    sub: NSColor(white: 0.80, alpha: 1),
+    hint: NSColor(white: 0.74, alpha: 1),
+    badge: NSColor(red: 1.0, green: 0.72, blue: 0.52, alpha: 1),
+    heartStroke: NSColor(white: 0.95, alpha: 0.85),
+    heartFillBg: NSColor(white: 0.12, alpha: 0.42),
+    pillBg: NSColor(white: 0.42, alpha: 1),
+    pillText: NSColor(white: 0.98, alpha: 1))
+
+let PALETTE_WHITE = Palette(
+    window: NSColor(white: 0.95, alpha: 1),
+    card: NSColor.white,
+    cardCurrent: NSColor(red: 1.0, green: 0.96, blue: 0.93, alpha: 1),
+    border: NSColor(white: 0.84, alpha: 1),
+    borderCurrent: NSColor(red: 0.90, green: 0.44, blue: 0.20, alpha: 1),
+    text: NSColor(white: 0.11, alpha: 1),
+    sub: NSColor(white: 0.36, alpha: 1),
+    hint: NSColor(white: 0.45, alpha: 1),
+    badge: NSColor(red: 0.76, green: 0.32, blue: 0.10, alpha: 1),
+    heartStroke: NSColor(white: 0.30, alpha: 0.75),
+    heartFillBg: NSColor(white: 0.90, alpha: 0.85),
+    pillBg: NSColor(white: 0.88, alpha: 1),
+    pillText: NSColor(white: 0.15, alpha: 1))
+
+let PALETTE_BLACK = Palette(
+    window: NSColor(white: 0.075, alpha: 1),
+    card: NSColor(white: 0.115, alpha: 1),
+    cardCurrent: NSColor(white: 0.17, alpha: 1),
+    border: NSColor(white: 0.22, alpha: 1),
+    borderCurrent: NSColor(red: 1.0, green: 0.55, blue: 0.32, alpha: 1),
+    text: NSColor(white: 0.96, alpha: 1),
+    sub: NSColor(white: 0.66, alpha: 1),
+    hint: NSColor(white: 0.55, alpha: 1),
+    badge: NSColor(red: 1.0, green: 0.68, blue: 0.45, alpha: 1),
+    heartStroke: NSColor(white: 0.9, alpha: 0.8),
+    heartFillBg: NSColor(white: 0.05, alpha: 0.55),
+    pillBg: NSColor(white: 0.22, alpha: 1),
+    pillText: NSColor(white: 0.95, alpha: 1))
+
+var uiStyle: UIStyle = .system
+var PAL: Palette = PALETTE_GRAY
+var blurAmount: Double = 10
+
+func resolvedPalette() -> Palette {
+    switch uiStyle {
+    case .white:  return PALETTE_WHITE
+    case .gray:   return PALETTE_GRAY
+    case .black:  return PALETTE_BLACK
+    case .system:
+        let dark = NSApp.effectiveAppearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua
+        return dark ? PALETTE_BLACK : PALETTE_WHITE
+    }
+}
 
 // MARK: - 首次启动导入内置壁纸
 
@@ -384,9 +476,9 @@ final class HeartView: NSView {
             path.lineWidth = 1
             path.stroke()
         } else {
-            NSColor(white: 0.12, alpha: 0.42).setFill()
+            PAL.heartFillBg.setFill()
             path.fill()
-            NSColor(white: 0.95, alpha: 0.85).setStroke()
+            PAL.heartStroke.setStroke()
             path.lineWidth = 1.2
             path.stroke()
         }
@@ -420,10 +512,9 @@ final class CardView: NSView {
         super.init(frame: NSRect(x: 0, y: 0, width: 226, height: 208))
         wantsLayer = true
         layer?.cornerRadius = 14
-        layer?.backgroundColor = NSColor(white: isCurrent ? 0.34 : 0.29, alpha: 1).cgColor
+        layer?.backgroundColor = (isCurrent ? PAL.cardCurrent : PAL.card).cgColor
         layer?.borderWidth = isCurrent ? 2 : 1
-        layer?.borderColor = (isCurrent ? NSColor(red: 0.98, green: 0.58, blue: 0.38, alpha: 1)
-                                         : NSColor(white: 0.42, alpha: 1)).cgColor
+        layer?.borderColor = (isCurrent ? PAL.borderCurrent : PAL.border).cgColor
 
         let iv = NSImageView(frame: NSRect(x: 10, y: 58, width: 206, height: 128))
         iv.image = NSImage(contentsOfFile: theme.imagePath)
@@ -443,13 +534,13 @@ final class CardView: NSView {
         let badge = NSTextField(labelWithString: String(format: "#%02d", theme.number))
         badge.frame = NSRect(x: 18, y: 172, width: 70, height: 20)
         badge.font = NSFont.monospacedDigitSystemFont(ofSize: 13, weight: .bold)
-        badge.textColor = NSColor(red: 1.0, green: 0.72, blue: 0.52, alpha: 1)
+        badge.textColor = PAL.badge
         addSubview(badge)
 
         let name = NSTextField(labelWithString: theme.name)
         name.frame = NSRect(x: 10, y: 30, width: 206, height: 20)
         name.font = NSFont.systemFont(ofSize: 12.5, weight: .medium)
-        name.textColor = NSColor(white: 0.99, alpha: 1)
+        name.textColor = PAL.text
         name.lineBreakMode = .byTruncatingTail
         addSubview(name)
 
@@ -460,7 +551,7 @@ final class CardView: NSView {
         let subLabel = NSTextField(labelWithString: sub)
         subLabel.frame = NSRect(x: 10, y: 10, width: 206, height: 16)
         subLabel.font = NSFont.systemFont(ofSize: 11)
-        subLabel.textColor = NSColor(white: 0.80, alpha: 1)
+        subLabel.textColor = PAL.sub
         subLabel.lineBreakMode = .byTruncatingTail
         addSubview(subLabel)
     }
@@ -512,6 +603,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     var randomToggle: NSButton!
     var randomPill: PillButton!
     var randomOn = false
+    var appearancePopup: NSPopUpButton!
+    var blurSlider: NSSlider!
+    var blurValueLabel: NSTextField!
     var intervalPopup: NSPopUpButton!
     var statusLabel: NSTextField!
     var applying = false
@@ -519,7 +613,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     var lastRandomAt = Date()
     var lastCurrent: String?
 
+    func loadSettings() {
+        let settings = loadUsage()
+        uiStyle = UIStyle(rawValue: (settings["uiStyle"] as? String) ?? "system") ?? .system
+        blurAmount = (settings["blur"] as? Double) ?? 10
+        applyAppearance()
+    }
+
     func applicationDidFinishLaunching(_ notification: Notification) {
+        loadSettings()
         buildUI()
         seedBundledWallpapers()
         themes = discoverThemes()
@@ -528,84 +630,170 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         startRandomTimer()
     }
 
+    func applyAppearance() {
+        switch uiStyle {
+        case .white:  NSApp.appearance = NSAppearance(named: .aqua)
+        case .system: NSApp.appearance = nil
+        case .gray, .black: NSApp.appearance = NSAppearance(named: .darkAqua)
+        }
+    }
+
     func buildUI() {
-        window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 1000, height: 720),
+        PAL = resolvedPalette()
+        let W: CGFloat = 1000, H: CGFloat = 720
+        window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: W, height: H),
                           styleMask: [.titled, .closable, .miniaturizable, .resizable],
                           backing: .buffered, defer: false)
         window.title = "gpt壁纸"
         window.center()
-        window.backgroundColor = NSColor(white: 0.23, alpha: 1)
+        window.backgroundColor = PAL.window
 
-        let root = NSView(frame: NSRect(x: 0, y: 0, width: 1000, height: 720))
+        let root = NSView(frame: NSRect(x: 0, y: 0, width: W, height: H))
         root.wantsLayer = true
-        root.layer?.backgroundColor = NSColor(white: 0.23, alpha: 1).cgColor
+        root.layer?.backgroundColor = PAL.window.cgColor
         window.contentView = root
 
         let title = NSTextField(labelWithString: "gpt壁纸")
         title.frame = NSRect(x: 24, y: 668, width: 200, height: 30)
         title.font = NSFont.systemFont(ofSize: 22, weight: .bold)
-        title.textColor = NSColor(white: 0.99, alpha: 1)
+        title.textColor = PAL.text
         root.addSubview(title)
 
-        let hint = NSTextField(labelWithString: "点任意一张切换 · 编号固定 · 使用次数自动累计")
-        hint.frame = NSRect(x: 24, y: 646, width: 520, height: 18)
+        let hint = NSTextField(labelWithString: "点任意一张切换 · 右键可改名/改编号 · 爱心收藏")
+        hint.frame = NSRect(x: 24, y: 646, width: 560, height: 18)
         hint.font = NSFont.systemFont(ofSize: 12)
-        hint.textColor = NSColor(white: 0.74, alpha: 1)
+        hint.textColor = PAL.hint
         root.addSubview(hint)
 
-        let addBtn = PillButton(title: "＋ 添加壁纸", width: 122)
-        addBtn.frame.origin = NSPoint(x: 842, y: 662)
-        addBtn.onClick = { [weak self] in self?.addWallpapers() }
-        root.addSubview(addBtn)
+        // 配色
+        let styleLabel = NSTextField(labelWithString: "配色")
+        styleLabel.frame = NSRect(x: 404, y: 671, width: 34, height: 18)
+        styleLabel.font = NSFont.systemFont(ofSize: 12)
+        styleLabel.textColor = PAL.hint
+        root.addSubview(styleLabel)
 
-        let togglePill = PillButton(title: "随机更换：关", width: 128)
-        togglePill.frame.origin = NSPoint(x: 586, y: 662)
+        let stylePopup = NSPopUpButton(frame: NSRect(x: 440, y: 660, width: 112, height: 28), pullsDown: false)
+        for style in UIStyle.ordered { stylePopup.addItem(withTitle: style.label) }
+        stylePopup.selectItem(at: UIStyle.ordered.firstIndex(of: uiStyle) ?? 0)
+        stylePopup.target = self
+        stylePopup.action = #selector(styleChanged(_:))
+        root.addSubview(stylePopup)
+        appearancePopup = stylePopup
+
+        // 随机更换
+        let togglePill = PillButton(title: randomOn ? "随机更换：开" : "随机更换：关", width: 128)
+        togglePill.frame.origin = NSPoint(x: 566, y: 659)
         togglePill.onClick = { [weak self] in self?.toggleRandom() }
-        randomToggle = NSButton()
-        randomToggle.isHidden = true
-        randomToggle.state = .off
         randomPill = togglePill
         root.addSubview(togglePill)
-        root.addSubview(randomToggle)
 
-        intervalPopup = NSPopUpButton(frame: NSRect(x: 726, y: 663, width: 104, height: 28), pullsDown: false)
+        intervalPopup = NSPopUpButton(frame: NSRect(x: 704, y: 660, width: 104, height: 28), pullsDown: false)
         for m in [5, 10, 30, 60, 120] { intervalPopup.addItem(withTitle: "每 \(m) 分钟") }
         intervalPopup.selectItem(at: 2)
-        intervalPopup.bezelColor = NSColor(white: 0.42, alpha: 1)
         intervalPopup.target = self
         intervalPopup.action = #selector(intervalChanged(_:))
         root.addSubview(intervalPopup)
 
+        let addBtn = PillButton(title: "＋ 添加壁纸", width: 138)
+        addBtn.frame.origin = NSPoint(x: 818, y: 659)
+        addBtn.onClick = { [weak self] in self?.addWallpapers() }
+        root.addSubview(addBtn)
+
+        // 面板模糊
+        let blurLabel = NSTextField(labelWithString: "面板模糊")
+        blurLabel.frame = NSRect(x: 24, y: 610, width: 62, height: 18)
+        blurLabel.font = NSFont.systemFont(ofSize: 12)
+        blurLabel.textColor = PAL.hint
+        root.addSubview(blurLabel)
+
+        let slider = NSSlider(value: blurAmount, minValue: 0, maxValue: 30,
+                              target: self, action: #selector(blurChanged(_:)))
+        slider.frame = NSRect(x: 92, y: 606, width: 300, height: 24)
+        slider.isContinuous = false
+        root.addSubview(slider)
+        blurSlider = slider
+
+        let blurValue = NSTextField(labelWithString: String(format: "%.0f px", blurAmount))
+        blurValue.frame = NSRect(x: 398, y: 610, width: 60, height: 18)
+        blurValue.font = NSFont.monospacedDigitSystemFont(ofSize: 12, weight: .medium)
+        blurValue.textColor = PAL.sub
+        root.addSubview(blurValue)
+        blurValueLabel = blurValue
+
         statusLabel = NSTextField(labelWithString: "")
-        statusLabel.frame = NSRect(x: 24, y: 618, width: 950, height: 20)
+        statusLabel.frame = NSRect(x: 470, y: 610, width: 500, height: 18)
+        statusLabel.alignment = .right
         statusLabel.font = NSFont.systemFont(ofSize: 12)
-        statusLabel.textColor = NSColor(white: 0.82, alpha: 1)
+        statusLabel.textColor = PAL.hint
         root.addSubview(statusLabel)
 
-        scroll = NSScrollView(frame: NSRect(x: 16, y: 16, width: 968, height: 592))
+        scroll = NSScrollView(frame: NSRect(x: 16, y: 16, width: 968, height: 576))
         scroll.hasVerticalScroller = true
         scroll.drawsBackground = false
         scroll.autohidesScrollers = true
-        grid = FlippedView(frame: NSRect(x: 0, y: 0, width: 950, height: 600))
+        grid = FlippedView(frame: NSRect(x: 0, y: 0, width: 950, height: 560))
         grid.wantsLayer = true
         scroll.documentView = grid
         root.addSubview(scroll)
 
         window.makeKeyAndOrderFront(nil)
         NSApp.activate(ignoringOtherApps: true)
+    }
 
-        // 恢复开关状态
-        let usage = loadUsage()
-        if let r = usage["random"] as? [String: Any] {
-            let on = (r["enabled"] as? Bool) ?? false
-            randomOn = on
-            randomPill.setTitle(on ? "随机更换：开" : "随机更换：关", accent: on)
-            if let m = r["intervalMinutes"] as? Int,
-               let idx = [5, 10, 30, 60, 120].firstIndex(of: m) {
-                intervalPopup.selectItem(at: idx)
-            }
+    func rebuildUI() {
+        let frame = window.frame
+        window.close()
+        applyAppearance()
+        buildUI()
+        window.setFrame(frame, display: true)
+        window.makeKeyAndOrderFront(nil)
+        reloadGrid()
+    }
+
+    @objc func styleChanged(_ sender: NSPopUpButton) {
+        let idx = max(0, min(UIStyle.ordered.count - 1, sender.indexOfSelectedItem))
+        uiStyle = UIStyle.ordered[idx]
+        var usage = loadUsage()
+        usage["uiStyle"] = uiStyle.rawValue
+        saveUsage(usage)
+        rebuildUI()
+    }
+
+    @objc func blurChanged(_ sender: NSSlider) {
+        blurAmount = sender.doubleValue
+        blurValueLabel?.stringValue = String(format: "%.0f px", blurAmount)
+        var usage = loadUsage()
+        usage["blur"] = blurAmount
+        saveUsage(usage)
+        if let id = currentThemeID() { writeBlurPref(id, blurAmount) }
+        kickInjector()
+        statusLabel.stringValue = "面板模糊已设为 \(Int(blurAmount)) px"
+    }
+
+    func writeBlurPref(_ themeID: String, _ value: Double) {
+        let path = (stateRoot as NSString).appendingPathComponent("theme-preferences.json")
+        var data = (try? JSONSerialization.jsonObject(with: Data(contentsOf: URL(fileURLWithPath: path))))
+            as? [String: Any] ?? ["schemaVersion": 1, "themes": [String: Any]()]
+        if data["schemaVersion"] as? Int != 1 { data["schemaVersion"] = 1 }
+        var themes = data["themes"] as? [String: Any] ?? [:]
+        var entry = themes[themeID] as? [String: Any] ?? [:]
+        entry["blur"] = value
+        themes[themeID] = entry
+        data["themes"] = themes
+        if let out = try? JSONSerialization.data(withJSONObject: data, options: [.prettyPrinted, .sortedKeys]) {
+            try? out.write(to: URL(fileURLWithPath: path))
         }
-        statusLabel.stringValue = "共 \(themes.count) 套壁纸"
+    }
+
+    func kickInjector() {
+        for label in ["com.openai.codex-dream-skin-studio.injector", "com.dreamskin.keepalive"] {
+            let p = Process()
+            p.executableURL = URL(fileURLWithPath: "/bin/launchctl")
+            p.arguments = ["kickstart", "-k", "gui/\(getuid())/\(label)"]
+            p.standardOutput = FileHandle.nullDevice
+            p.standardError = FileHandle.nullDevice
+            try? p.run()
+        }
     }
 
     func reloadGrid() {
@@ -804,6 +992,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 self.applying = false
                 if ok {
                     bumpCount(theme.id)
+                    self.writeBlurPref(theme.id, blurAmount)
+                    self.kickInjector()
                     self.reloadGrid()
                     self.statusLabel.stringValue = "已切换：#\(String(format: "%02d", theme.number)) \(theme.name)"
                         + (isRandom ? "（随机）" : "")
@@ -862,6 +1052,7 @@ if let idx = CommandLine.arguments.firstIndex(of: "--snapshot"),
    idx + 1 < CommandLine.arguments.count {
     _ = NSApplication.shared
     let d = AppDelegate()
+    d.loadSettings()
     d.buildUI()
     d.themes = discoverThemes()
     d.reloadGrid()
