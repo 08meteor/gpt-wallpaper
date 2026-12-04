@@ -2,6 +2,7 @@ import AppKit
 import Foundation
 import ImageIO
 import UniformTypeIdentifiers
+import Vision
 
 // MARK: - 数据
 
@@ -323,8 +324,13 @@ func makeTheme(from url: URL, index: Int, forcedID: String? = nil, forcedName: S
 
     var colors = palette(from: cg)
     colors.removeValue(forKey: "_avgV")
-    let rawName = url.deletingPathExtension().lastPathComponent
-    let name = forcedName ?? (rawName.isEmpty ? "我的壁纸 \(index)" : rawName)
+    let name: String
+    if let forcedName {
+        name = forcedName
+    } else {
+        let scene = classifyScene(cg)
+        name = uniqueThemeName(scene, hueWord: hueWord(colors["accent"] ?? "#5a6fa8"))
+    }
     let theme: [String: Any] = [
         "schemaVersion": 1,
         "id": id,
@@ -525,6 +531,90 @@ func seedBundledWallpapers() -> Int {
     usage["bundledSeed"] = "1"
     saveUsage(usage)
     return added
+}
+
+
+// MARK: - 本地 AI 取名
+
+let SCENE_RULES: [(keys: [String], phrase: String)] = [
+    (["ocean", "sea", "beach", "coast", "shore"], "碧海晴岚"),
+    (["snow", "frozen", "ice", "glacier", "winter"], "霜原极光"),
+    (["aurora", "night_sky", "star", "moon", "galaxy", "space"], "星屑长夜"),
+    (["cherry", "blossom", "flower", "petal", "sakura"], "樱岸春昼"),
+    (["city", "skyline", "building", "urban", "street", "architecture"], "霓城夜色"),
+    (["mountain", "hill", "valley", "cliff"], "山野长歌"),
+    (["forest", "tree", "wood", "leaf", "garden", "plant"], "林间微光"),
+    (["lake", "river", "pond", "waterfall"], "水色天光"),
+    (["room", "indoor", "furniture", "interior", "desk", "table"], "室内心事"),
+    (["food", "dessert", "drink", "cafe"], "午后食光"),
+    (["car", "vehicle", "motor", "road"], "街头夜行"),
+    (["sky", "cloud", "sunset", "sunrise", "dusk"], "云上晚照"),
+    (["rain", "fog", "mist"], "雨雾薄暮"),
+    (["costume", "clothing", "dress", "kimono"], "盛装一刻"),
+    (["people", "adult", "person", "portrait", "selfie"], "少年心事"),
+]
+
+let HUE_WORDS: [(limit: Double, word: String)] = [
+    (20, "绯红"), (45, "暖橙"), (70, "鎏金"), (160, "青翠"),
+    (200, "湖青"), (250, "幽蓝"), (290, "紫罗兰"), (330, "品红"), (361, "绯红"),
+]
+
+func classifyScene(_ cg: CGImage) -> String {
+    let request = VNClassifyImageRequest()
+    let handler = VNImageRequestHandler(cgImage: cg, options: [:])
+    guard (try? handler.perform([request])) != nil,
+          let results = request.results, !results.isEmpty else { return "光影一隅" }
+    let characterKeys = ["people", "adult", "person", "portrait", "selfie", "human"]
+    let top = results.prefix(15)
+    var bestPhrase = "光影一隅"
+    var bestScore = 0.0
+    for (order, rule) in SCENE_RULES.enumerated() {
+        var score = 0.0
+        for obs in top {
+            let id = obs.identifier.lowercased()
+            if characterKeys.contains(where: { id.contains($0) }) { continue }
+            guard rule.keys.contains(where: { id.contains($0) }) else { continue }
+            score = max(score, Double(obs.confidence))
+        }
+        // 越靠前的规则越具体，给一点点加成，避免 night_sky 抢掉樱花
+        score *= (1.0 + Double(SCENE_RULES.count - order) * 0.01)
+        if score > bestScore { bestScore = score; bestPhrase = rule.phrase }
+    }
+    if bestScore > 0 { return bestPhrase }
+    // 没有任何场景线索时，才退回“人物”类命名
+    if top.contains(where: { obs in
+        let id = obs.identifier.lowercased()
+        return characterKeys.contains(where: { id.contains($0) })
+    }) { return "少年心事" }
+    return "光影一隅"
+}
+
+func hueWord(_ hex: String) -> String {
+    let s = hex.trimmingCharacters(in: CharacterSet(charactersIn: "#"))
+    guard s.count == 6,
+          let r = UInt8(s.prefix(2), radix: 16),
+          let g = UInt8(s.dropFirst(2).prefix(2), radix: 16),
+          let b = UInt8(s.dropFirst(4).prefix(2), radix: 16) else { return "幽蓝" }
+    let maxC = max(r, g, b), minC = min(r, g, b)
+    if maxC == minC { return "素白" }
+    let d = Double(maxC) - Double(minC)
+    var h = 0.0
+    if maxC == r { h = 60 * (Double(g) - Double(b)) / d }
+    else if maxC == g { h = 60 * (2 + (Double(b) - Double(r)) / d) }
+    else { h = 60 * (4 + (Double(r) - Double(g)) / d) }
+    if h < 0 { h += 360 }
+    for entry in HUE_WORDS where h < entry.limit { return entry.word }
+    return "绯红"
+}
+
+func uniqueThemeName(_ base: String, hueWord word: String) -> String {
+    let existing = existingThemeNames()
+    if !existing.contains(base) { return base }
+    let withHue = "\(base) · \(word)"
+    if !existing.contains(withHue) { return withHue }
+    var i = 2
+    while existing.contains("\(withHue) \(i)") { i += 1 }
+    return "\(withHue) \(i)"
 }
 
 // MARK: - 卡片
