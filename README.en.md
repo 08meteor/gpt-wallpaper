@@ -72,6 +72,7 @@ blocks it, right-click the app → **Open**, or use System Settings → Privacy 
 | Pencil edit | Hover a card, click the pencil next to the name to edit name and number |
 | AI auto-naming | On-device Vision classifies the scene and combines it with the dominant hue (offline, free) |
 | Unique numbers | No duplicate numbers: conflicts swap automatically and are normalised on launch |
+| Delete | Hover a card and click the red trash icon at the top-right; confirms before deleting and recycles the number |
 | Animated GIF | Animated GIF wallpapers are supported; large files are re-encoded to fit |
 | Favorites (♥) | Heart badge at the bottom-right; **favorites pin to the top** without changing their numbers |
 | Rename / renumber | Right-click a card → *Rename…* / *Change number…*; conflicting numbers swap automatically |

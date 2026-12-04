@@ -709,6 +709,67 @@ final class PencilButton: NSView {
     override func mouseDown(with event: NSEvent) { onTap?() }
 }
 
+
+final class TrashButton: NSView {
+    var onTap: (() -> Void)?
+
+    override func draw(_ dirtyRect: NSRect) {
+        let bg = NSBezierPath(roundedRect: bounds.insetBy(dx: 0.5, dy: 0.5), xRadius: 5, yRadius: 5)
+        NSColor(white: 0.08, alpha: 0.55).setFill()
+        bg.fill()
+
+        let red = NSColor(red: 0.98, green: 0.30, blue: 0.32, alpha: 1)
+        red.setStroke()
+        red.setFill()
+
+        let w = bounds.width, h = bounds.height
+        let left = w * 0.27, right = w * 0.73
+        let top = h * 0.72, bottom = h * 0.20
+
+        // 桶身
+        let body = NSBezierPath()
+        body.move(to: NSPoint(x: left + 1.2, y: top))
+        body.line(to: NSPoint(x: left + 2.4, y: bottom + 1.4))
+        body.curve(to: NSPoint(x: left + 4.4, y: bottom),
+                   controlPoint1: NSPoint(x: left + 2.6, y: bottom + 0.4),
+                   controlPoint2: NSPoint(x: left + 3.2, y: bottom))
+        body.line(to: NSPoint(x: right - 4.4, y: bottom))
+        body.curve(to: NSPoint(x: right - 2.4, y: bottom + 1.4),
+                   controlPoint1: NSPoint(x: right - 3.2, y: bottom),
+                   controlPoint2: NSPoint(x: right - 2.6, y: bottom + 0.4))
+        body.line(to: NSPoint(x: right - 1.2, y: top))
+        body.lineWidth = 1.6
+        body.stroke()
+
+        // 桶盖
+        let lid = NSBezierPath()
+        lid.move(to: NSPoint(x: w * 0.18, y: top + 1.6))
+        lid.line(to: NSPoint(x: w * 0.82, y: top + 1.6))
+        lid.lineWidth = 1.8
+        lid.stroke()
+
+        // 提手
+        let handle = NSBezierPath()
+        handle.move(to: NSPoint(x: w * 0.40, y: top + 1.6))
+        handle.line(to: NSPoint(x: w * 0.40, y: top + 3.4))
+        handle.line(to: NSPoint(x: w * 0.60, y: top + 3.4))
+        handle.line(to: NSPoint(x: w * 0.60, y: top + 1.6))
+        handle.lineWidth = 1.4
+        handle.stroke()
+
+        // 桶内两道竖线
+        for dx in [-0.08, 0.08] {
+            let line = NSBezierPath()
+            line.move(to: NSPoint(x: w * (0.5 + dx), y: top - 2.0))
+            line.line(to: NSPoint(x: w * (0.5 + dx), y: bottom + 3.0))
+            line.lineWidth = 1.2
+            line.stroke()
+        }
+    }
+
+    override func mouseDown(with event: NSEvent) { onTap?() }
+}
+
 final class HeartView: NSView {
     var filled = false { didSet { needsDisplay = true } }
     var onTap: (() -> Void)?
@@ -761,15 +822,18 @@ final class CardView: NSView {
     var onRename: (() -> Void)?
     var onRenumber: (() -> Void)?
     var onEdit: (() -> Void)?
+    var onDelete: (() -> Void)?
     private var heartView: HeartView?
     private var pencilView: PencilButton?
+    private var trashView: TrashButton?
 
     init(theme: Theme, isMostUsed: Bool, isCurrent: Bool,
          onSelect: @escaping () -> Void,
          onToggleHeart: @escaping () -> Void,
          onRename: @escaping () -> Void,
          onRenumber: @escaping () -> Void,
-         onEdit: @escaping () -> Void) {
+         onEdit: @escaping () -> Void,
+         onDelete: @escaping () -> Void) {
         self.theme = theme
         self.isMostUsed = isMostUsed
         self.isCurrent = isCurrent
@@ -778,6 +842,7 @@ final class CardView: NSView {
         self.onRename = onRename
         self.onRenumber = onRenumber
         self.onEdit = onEdit
+        self.onDelete = onDelete
         super.init(frame: NSRect(x: 0, y: 0, width: 226, height: 208))
         wantsLayer = true
         layer?.cornerRadius = 14
@@ -824,6 +889,13 @@ final class CardView: NSView {
         subLabel.lineBreakMode = .byTruncatingTail
         addSubview(subLabel)
 
+        let trash = TrashButton(frame: NSRect(x: 186, y: 152, width: 26, height: 26))
+        trash.alphaValue = ProcessInfo.processInfo.environment["DSH_PENCIL"] == "1" ? 1 : 0
+        trash.toolTip = "删除这张壁纸"
+        trash.onTap = { [weak self] in self?.onDelete?() }
+        addSubview(trash)
+        trashView = trash
+
         let pencil = PencilButton(frame: NSRect(x: 188, y: 30, width: 20, height: 20))
         pencil.alphaValue = ProcessInfo.processInfo.environment["DSH_PENCIL"] == "1" ? 1 : 0
         pencil.toolTip = "编辑名称与编号"
@@ -847,11 +919,13 @@ final class CardView: NSView {
     override func mouseEntered(with event: NSEvent) {
         if !theme.favorite { heartView?.alphaValue = 0.45 }
         pencilView?.alphaValue = 1
+        trashView?.alphaValue = 1
     }
 
     override func mouseExited(with event: NSEvent) {
         if !theme.favorite { heartView?.alphaValue = 0 }
         pencilView?.alphaValue = 0
+        trashView?.alphaValue = 0
     }
 
     override func menu(for event: NSEvent) -> NSMenu? {
@@ -1158,7 +1232,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 onToggleHeart: { [weak self] in self?.toggleFavorite(t) },
                 onRename: { [weak self] in self?.editTheme(t) },
                 onRenumber: { [weak self] in self?.renumberTheme(t) },
-                onEdit: { [weak self] in self?.editTheme(t) }
+                onEdit: { [weak self] in self?.editTheme(t) },
+                onDelete: { [weak self] in self?.deleteTheme(t) }
             )
             card.frame.origin = NSPoint(x: pad + col * (cardW + gap),
                                         y: pad + row * (cardH + gap))
@@ -1328,6 +1403,58 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         saveUsage(usage)
         reloadGrid()
         statusLabel.stringValue = "编号已改为 #\(String(format: "%02d", n))"
+    }
+
+    func deleteThemeFiles(id: String) {
+        let dir = (themesRoot as NSString).appendingPathComponent(id)
+        try? FileManager.default.removeItem(atPath: dir)
+
+        var usage = loadUsage()
+        var nums = usage["numbers"] as? [String: Int] ?? [:]
+        nums.removeValue(forKey: id)
+        usage["numbers"] = nums
+        var counts = usage["counts"] as? [String: Int] ?? [:]
+        counts.removeValue(forKey: id)
+        usage["counts"] = counts
+        if var favs = usage["favorites"] as? [String] {
+            favs.removeAll { $0 == id }
+            usage["favorites"] = favs
+        }
+        saveUsage(usage)
+        normalizeNumbers()
+
+        let prefPath = (stateRoot as NSString).appendingPathComponent("theme-preferences.json")
+        if let data = FileManager.default.contents(atPath: prefPath),
+           var prefs = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+           var themes = prefs["themes"] as? [String: Any] {
+            themes.removeValue(forKey: id)
+            prefs["themes"] = themes
+            if let out = try? JSONSerialization.data(withJSONObject: prefs, options: [.prettyPrinted, .sortedKeys]) {
+                try? out.write(to: URL(fileURLWithPath: prefPath))
+            }
+        }
+    }
+
+    func deleteTheme(_ t: Theme) {
+        if currentThemeID() == t.id {
+            let warn = NSAlert()
+            warn.messageText = "这张壁纸正在使用中"
+            warn.informativeText = "请先切换到其他壁纸，再删除「\(t.name)」。"
+            warn.addButton(withTitle: "知道了")
+            warn.runModal()
+            return
+        }
+        let alert = NSAlert()
+        alert.alertStyle = .warning
+        alert.messageText = "删除壁纸？"
+        alert.informativeText = "「\(t.name)」会从图库移除，磁盘上的图片也会一起删除，无法恢复。"
+        alert.addButton(withTitle: "删除")
+        alert.addButton(withTitle: "取消")
+        guard alert.runModal() == .alertFirstButtonReturn else { return }
+
+        deleteThemeFiles(id: t.id)
+        reloadGrid()
+        statusLabel.stringValue = "已删除「\(t.name)」"
     }
 
     func prompt(_ title: String, _ message: String, _ value: String) -> String? {
@@ -1563,6 +1690,19 @@ if CommandLine.arguments.contains("--fix-numbers") {
     for (id, n) in map.sorted(by: { ($0.value, $0.key) < ($1.value, $1.key) }).prefix(30) {
         print(String(format: "  #%02d  %@", n, id))
     }
+    exit(0)
+}
+
+if let i = CommandLine.arguments.firstIndex(of: "--delete-theme"),
+   i + 1 < CommandLine.arguments.count {
+    let id = CommandLine.arguments[i + 1]
+    _ = NSApplication.shared
+    NSApplication.shared.setActivationPolicy(.accessory)
+    let app = NSApplication.shared
+    let delegate = AppDelegate()
+    app.delegate = delegate
+    delegate.deleteThemeFiles(id: id)
+    print("deleted", id)
     exit(0)
 }
 
