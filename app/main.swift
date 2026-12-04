@@ -454,8 +454,8 @@ final class CardView: NSView {
         addSubview(name)
 
         var sub = "用过 \(theme.count) 次"
-        if isMostUsed && theme.count > 0 { sub += "  ·  ★ 最常用" }
-        if theme.favorite { sub += "  ·  ♥ 已收藏" }
+        if isMostUsed && theme.count > 0 { sub += "  ·  ★ 常用" }
+        if theme.favorite { sub += "  ·  ♥ 收藏" }
         if isCurrent { sub += "  ·  当前" }
         let subLabel = NSTextField(labelWithString: sub)
         subLabel.frame = NSRect(x: 10, y: 10, width: 206, height: 16)
