@@ -19,6 +19,12 @@
 
 ![主界面](docs/screenshot-manager.jpg)
 
+## 下载
+
+从 [Releases](https://github.com/08meteor/gpt-wallpaper/releases/latest) 下载 `gpt-wallpaper-macos.zip`，
+解压得到 `gpt壁纸.app`。这是 CI 自动构建的 ad-hoc 签名版本，首次打开若被 Gatekeeper 拦截，
+右键点 App → **打开**，或在「系统设置 → 隐私与安全性」里点「仍要打开」。
+
 ## 功能
 
 | 功能 | 说明 |

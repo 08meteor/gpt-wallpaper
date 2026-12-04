@@ -22,6 +22,12 @@ flow that turns any image into a matching theme pack.
 
 ![Manager window](docs/screenshot-manager.jpg)
 
+## Download
+
+Grab `gpt-wallpaper-macos.zip` from [Releases](https://github.com/08meteor/gpt-wallpaper/releases/latest)
+and unzip it to get `gpt壁纸.app`. CI builds it with an ad-hoc signature; on first launch, if Gatekeeper
+blocks it, right-click the app → **Open**, or use System Settings → Privacy & Security → **Open Anyway**.
+
 ## Features
 
 | Feature | Description |
