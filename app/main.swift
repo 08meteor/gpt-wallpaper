@@ -849,13 +849,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
         let iSlider = NSSlider(value: intensityAmount, minValue: 0, maxValue: 100,
                                target: self, action: #selector(intensityChanged(_:)))
-        iSlider.frame = NSRect(x: 92, y: 606, width: 170, height: 24)
+        iSlider.frame = NSRect(x: 92, y: 604, width: 176, height: 26)
         iSlider.isContinuous = false
+        iSlider.numberOfTickMarks = 6
+        iSlider.tickMarkPosition = .below
+        iSlider.allowsTickMarkValuesOnly = true
         root.addSubview(iSlider)
         intensitySlider = iSlider
+        addTickLabels(root: root, slider: iSlider, values: [0, 20, 40, 60, 80, 100])
 
         let iValue = NSTextField(labelWithString: String(format: "%.0f%%", intensityAmount))
-        iValue.frame = NSRect(x: 266, y: 610, width: 46, height: 18)
+        iValue.frame = NSRect(x: 272, y: 610, width: 52, height: 18)
         iValue.font = NSFont.monospacedDigitSystemFont(ofSize: 12, weight: .medium)
         iValue.textColor = PAL.sub
         root.addSubview(iValue)
@@ -868,28 +872,32 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         blurLabel.textColor = PAL.hint
         root.addSubview(blurLabel)
 
-        let slider = NSSlider(value: blurAmount, minValue: 0, maxValue: 30,
+        let slider = NSSlider(value: blurAmount / 0.3, minValue: 0, maxValue: 100,
                               target: self, action: #selector(blurChanged(_:)))
-        slider.frame = NSRect(x: 396, y: 606, width: 170, height: 24)
+        slider.frame = NSRect(x: 396, y: 604, width: 176, height: 26)
         slider.isContinuous = false
+        slider.numberOfTickMarks = 6
+        slider.tickMarkPosition = .below
+        slider.allowsTickMarkValuesOnly = true
         root.addSubview(slider)
         blurSlider = slider
+        addTickLabels(root: root, slider: slider, values: [0, 20, 40, 60, 80, 100])
 
-        let blurValue = NSTextField(labelWithString: String(format: "%.0f px", blurAmount))
-        blurValue.frame = NSRect(x: 570, y: 610, width: 50, height: 18)
+        let blurValue = NSTextField(labelWithString: String(format: "%.0f%% · %.0f px", blurAmount / 0.3, blurAmount))
+        blurValue.frame = NSRect(x: 578, y: 610, width: 84, height: 18)
         blurValue.font = NSFont.monospacedDigitSystemFont(ofSize: 12, weight: .medium)
         blurValue.textColor = PAL.sub
         root.addSubview(blurValue)
         blurValueLabel = blurValue
 
         statusLabel = NSTextField(labelWithString: "")
-        statusLabel.frame = NSRect(x: 626, y: 610, width: 350, height: 18)
+        statusLabel.frame = NSRect(x: 596, y: 644, width: 380, height: 18)
         statusLabel.alignment = .right
         statusLabel.font = NSFont.systemFont(ofSize: 12)
         statusLabel.textColor = PAL.hint
         root.addSubview(statusLabel)
 
-        scroll = NSScrollView(frame: NSRect(x: 16, y: 16, width: 968, height: 576))
+        scroll = NSScrollView(frame: NSRect(x: 16, y: 16, width: 968, height: 562))
         scroll.hasVerticalScroller = true
         scroll.drawsBackground = false
         scroll.autohidesScrollers = true
@@ -900,6 +908,20 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
         window.makeKeyAndOrderFront(nil)
         NSApp.activate(ignoringOtherApps: true)
+    }
+
+    func addTickLabels(root: NSView, slider: NSSlider, values: [Int]) {
+        let inset: CGFloat = 8
+        let usable = slider.frame.width - inset * 2
+        for (i, v) in values.enumerated() {
+            let label = NSTextField(labelWithString: "\(v)")
+            let x = slider.frame.minX + inset + usable * CGFloat(i) / CGFloat(max(1, values.count - 1))
+            label.frame = NSRect(x: x - 10, y: 586, width: 20, height: 12)
+            label.alignment = .center
+            label.font = NSFont.monospacedDigitSystemFont(ofSize: 9, weight: .regular)
+            label.textColor = PAL.hint
+            root.addSubview(label)
+        }
     }
 
     func rebuildUI() {
@@ -933,8 +955,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     @objc func blurChanged(_ sender: NSSlider) {
-        blurAmount = sender.doubleValue
-        blurValueLabel?.stringValue = String(format: "%.0f px", blurAmount)
+        let percent = sender.doubleValue
+        blurAmount = (percent * 0.3).rounded()
+        blurValueLabel?.stringValue = String(format: "%.0f%% · %.0f px", percent, blurAmount)
         var usage = loadUsage()
         usage["blur"] = blurAmount
         saveUsage(usage)

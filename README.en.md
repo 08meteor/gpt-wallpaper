@@ -67,8 +67,8 @@ blocks it, right-click the app → **Open**, or use System Settings → Privacy 
 | ＋ Add wallpaper | Native multi-select panel; converts, pads to 16:9, extracts a palette, writes `theme.json` |
 | Gray UI | Neutral gray, readable in both light and dark system appearance |
 | Three palettes | White / gray / black, optionally following the system appearance |
-| Panel blur | Slider for the ChatGPT panel glass blur (0–30 px, 0 disables) |
-| Wallpaper intensity | How strongly the wallpaper shows through (0–100%), independent of panel blur |
+| Panel blur | Slider for the ChatGPT panel glass blur (0–30 px, 20-point steps, 0 disables) |
+| Wallpaper intensity | How strongly the wallpaper shows through (0–100%, 20-point steps), independent of panel blur |
 | Pencil edit | Hover a card, click the pencil next to the name to edit name and number |
 | Animated GIF | Animated GIF wallpapers are supported; large files are re-encoded to fit |
 | Favorites (♥) | Heart badge at the bottom-right; **favorites pin to the top** without changing their numbers |
