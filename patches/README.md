@@ -82,3 +82,110 @@ html[data-dream-skin="active"] .macos-window-backdrop {
 ~/.codex/codex-dream-skin-studio/scripts/doctor-macos.sh --require-live
 # 期望： "pass": true, "live": true
 ```
+
+---
+
+## 补丁 4：面板毛玻璃强度可调（blur）
+
+主题里 16 处 `backdrop-filter` 是写死的像素值，且"沉浸模式"下还有一批
+`backdrop-filter: none !important` 把玻璃效果整体关掉。要让它可调：
+
+### `assets/dream-skin.css`
+
+把 `blur(Npx)` 换成按比例缩放的变量（N/10 为系数，默认 10px）：
+
+```diff
+- backdrop-filter: blur(10px) saturate(106%) !important;
++ backdrop-filter: blur(calc(var(--ds-ui-blur, 10px) * 1)) saturate(106%) !important;
+```
+
+同时把 `backdrop-filter: none !important;`（16 处）改成受变量控制，否则变量不起作用：
+
+```diff
+- backdrop-filter: none !important;
++ backdrop-filter: blur(calc(var(--ds-ui-blur, 10px) * 0.6)) saturate(108%) !important;
+```
+
+### `assets/theme-preferences.mjs`
+
+新增 `readThemeBlur(themeId)`，从 `theme-preferences.json` 的 `themes[id].blur` 读取（0–40）。
+
+### `scripts/injector.mjs`
+
+```diff
++ import { readThemeTransparency, readThemeBlur, themePreferencesPath } from "../assets/theme-preferences.mjs";
+...
+  if (userTransparency !== undefined) theme.userTransparency = userTransparency;
++ const userBlur = await readThemeBlur(theme.id, { preferencesPath: themePreferencesPath("darwin"), ...preferenceOptions });
++ if (userBlur !== undefined) theme.userBlur = userBlur;
+```
+
+### `assets/renderer-inject.js`
+
+```js
+if (typeof THEME.userBlur === "number" && THEME.userBlur >= 0 && THEME.userBlur <= 40) {
+  setStyleProperty(root, "--ds-ui-blur", THEME.userBlur + "px");
+} else {
+  root.style.removeProperty("--ds-ui-blur");
+}
+```
+
+---
+
+## 补丁 5：GIF 动图壁纸
+
+引擎原本只认 `background.{jpg,png,webp}`，GIF 会直接报
+`Unsupported theme image format: .gif`。要支持动图需要放行三处：
+
+### `assets/theme-package-validator.mjs`
+
+```diff
+  const BACKGROUND_MEDIA = new Map([
+    ["background.webp", "image/webp"],
+    ["background.jpg", "image/jpeg"],
+    ["background.png", "image/png"],
++   ["background.gif", "image/gif"],
+  ]);
+```
+
+### `scripts/injector.mjs`
+
+```diff
+- if (![".png", ".jpg", ".jpeg", ".webp"].includes(extension)) {
++ if (![".png", ".jpg", ".jpeg", ".webp", ".gif"].includes(extension)) {
+```
+
+```diff
+  const mime = extension === ".jpg" || extension === ".jpeg" ? "image/jpeg"
+    : extension === ".webp" ? "image/webp"
++   : extension === ".gif" ? "image/gif"
+    : "image/png";
+```
+
+### `scripts/image-metadata.mjs`
+
+GIF 的宽高在文件头第 6–9 字节（小端），补一个解析分支：
+
+```js
+function gifDimensions(bytes) {
+  if (bytes.length < 10) return null;
+  const signature = ascii(bytes, 0, 6);
+  if (signature !== "GIF87a" && signature !== "GIF89a") return null;
+  const width = uint16le(bytes, 6);
+  const height = uint16le(bytes, 8);
+  return width > 0 && height > 0 ? { width, height } : null;
+}
+```
+
+并在 `readRawDimensions` 里分发：
+
+```js
+if (normalized === ".gif" || ascii(bytes, 0, 3) === "GIF") return gifDimensions(bytes);
+```
+
+### ⚠️ 大小上限
+
+ChatGPT 渲染层对**单个内联 CSS 值**有约 2 MB 的上限，图片以 base64 内联后体积约放大 1.34 倍。
+超过就会被静默丢弃（`--dream-skin-art` 为空，壁纸完全不显示）。
+
+所以动图建议 **≤ 1.4 MB**；`gpt壁纸` 导入时会自动降帧/缩放压到这个范围内。
