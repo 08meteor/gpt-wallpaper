@@ -444,6 +444,17 @@ func seedBundledWallpapers() -> Int {
 
 // MARK: - 卡片
 
+final class FocusTextField: NSTextField {
+    override func viewDidMoveToWindow() {
+        super.viewDidMoveToWindow()
+        DispatchQueue.main.async { [weak self] in
+            guard let self, let window = self.window else { return }
+            window.makeFirstResponder(self)
+            self.selectText(nil)
+        }
+    }
+}
+
 final class HeartView: NSView {
     var filled = false { didSet { needsDisplay = true } }
     var onTap: (() -> Void)?
@@ -904,11 +915,21 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         alert.informativeText = message
         alert.addButton(withTitle: "确定")
         alert.addButton(withTitle: "取消")
-        let field = NSTextField(frame: NSRect(x: 0, y: 0, width: 260, height: 24))
+        let field = FocusTextField(frame: NSRect(x: 0, y: 0, width: 280, height: 26))
         field.stringValue = value
+        field.isEditable = true
+        field.isSelectable = true
+        field.usesSingleLineMode = true
         alert.accessoryView = field
         alert.window.initialFirstResponder = field
-        return alert.runModal() == .alertFirstButtonReturn ? field.stringValue : nil
+        alert.layout()
+        NSApp.activate(ignoringOtherApps: true)
+        DispatchQueue.main.async {
+            alert.window.makeFirstResponder(field)
+            field.selectText(nil)
+        }
+        let resp = alert.runModal()
+        return resp == .alertFirstButtonReturn ? field.stringValue : nil
     }
 
     @objc func addWallpapers() {
@@ -1111,6 +1132,7 @@ if let i = CommandLine.arguments.firstIndex(of: "--set-number"),
     print("set \(id) -> #\(n)")
     exit(0)
 }
+
 
 let app = NSApplication.shared
 let delegate = AppDelegate()
