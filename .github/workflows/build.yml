@@ -18,11 +18,11 @@ jobs:
     steps:
       - run: echo "actions enabled"
 
+  # 只在打 tag 或手动触发时编译 macOS 包，避免每次推 main 都去抢 macOS runner 队列
   macos:
     name: Build macOS app
+    if: startsWith(github.ref, 'refs/tags/v') || github.event_name == 'workflow_dispatch'
     runs-on: macos-latest
-    # macOS runner 经常排队 15 分钟拿不到机器而被取消，不让它拖垮整条流水线
-    continue-on-error: true
     steps:
       - uses: actions/checkout@v4
 
@@ -49,38 +49,23 @@ jobs:
             ${{ runner.temp }}/out/gpt-wallpaper-macos.zip
             ${{ runner.temp }}/out/gpt-wallpaper-macos.zip.sha256
 
-  # 发版不依赖 macOS runner：复用最近一次成功构建的产物，在 ubuntu 上创建 Release
+  # 发版：直接用本次运行的产物，macOS 没编译成功就不发，绝不发旧包
   release:
     name: Publish release
     if: startsWith(github.ref, 'refs/tags/v')
+    needs: macos
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
 
-      - name: Locate a successful build
-        id: find
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: |
-          set -euo pipefail
-          # 只接受「同一个 commit」的成功构建，避免发布旧产物
-          RID=$(gh run list --workflow build.yml --commit "$GITHUB_SHA" --status success \
-                  --limit 1 --json databaseId --jq '.[0].databaseId // empty')
-          if [ -z "$RID" ]; then
-            echo "::error::no successful macOS build for this commit yet; 等 macOS runner 跑完再重推 tag"
-            exit 1
-          fi
-          echo "run_id=$RID" >> "$GITHUB_OUTPUT"
-          echo "using run $RID"
-
       - name: Download artifact
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: |
-          set -euo pipefail
-          mkdir -p dist
-          gh run download "${{ steps.find.outputs.run_id }}" -n gpt-wallpaper-macos -D dist
-          ls -la dist
+        uses: actions/download-artifact@v4
+        with:
+          name: gpt-wallpaper-macos
+          path: dist
+
+      - name: List files
+        run: ls -la dist
 
       - name: Create / update release
         uses: softprops/action-gh-release@v2
