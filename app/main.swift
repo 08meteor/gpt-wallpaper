@@ -11,6 +11,7 @@ struct Theme {
     var imagePath: String
     var number: Int
     var count: Int
+    var favorite: Bool = false
 }
 
 let stateRoot = (NSHomeDirectory() as NSString)
@@ -39,6 +40,7 @@ func discoverThemes() -> [Theme] {
     var usage = loadUsage()
     var numbers = usage["numbers"] as? [String: Int] ?? [:]
     let counts = usage["counts"] as? [String: Int] ?? [:]
+    let favorites = Set((usage["favorites"] as? [String]) ?? [])
     let fm = FileManager.default
     var list: [(String, String, String)] = []
     if let dirs = try? fm.contentsOfDirectory(atPath: themesRoot) {
@@ -59,7 +61,8 @@ func discoverThemes() -> [Theme] {
     for (id, name, imagePath) in list {
         if numbers[id] == nil { numbers[id] = next; next += 1 }
         themes.append(Theme(id: id, name: name, imagePath: imagePath,
-                            number: numbers[id] ?? 0, count: counts[id] ?? 0))
+                            number: numbers[id] ?? 0, count: counts[id] ?? 0,
+                            favorite: favorites.contains(id)))
     }
     usage["numbers"] = numbers
     usage["counts"] = counts
@@ -349,17 +352,71 @@ func seedBundledWallpapers() -> Int {
 
 // MARK: - 卡片
 
+final class HeartView: NSView {
+    var filled = false { didSet { needsDisplay = true } }
+    var onTap: (() -> Void)?
+
+    override func draw(_ dirtyRect: NSRect) {
+        let w = bounds.width * 0.78
+        let h = bounds.height * 0.72
+        let cx = bounds.midX
+        let bottom = bounds.midY - h * 0.46
+        let top = bounds.midY + h * 0.36
+        let path = NSBezierPath()
+        path.move(to: NSPoint(x: cx, y: bottom))
+        path.curve(to: NSPoint(x: cx - w / 2, y: top - h * 0.16),
+                   controlPoint1: NSPoint(x: cx - w * 0.20, y: bottom + h * 0.24),
+                   controlPoint2: NSPoint(x: cx - w / 2, y: bottom + h * 0.54))
+        path.curve(to: NSPoint(x: cx, y: top),
+                   controlPoint1: NSPoint(x: cx - w / 2, y: top + h * 0.14),
+                   controlPoint2: NSPoint(x: cx - w * 0.22, y: top + h * 0.18))
+        path.curve(to: NSPoint(x: cx + w / 2, y: top - h * 0.16),
+                   controlPoint1: NSPoint(x: cx + w * 0.22, y: top + h * 0.18),
+                   controlPoint2: NSPoint(x: cx + w / 2, y: top + h * 0.14))
+        path.curve(to: NSPoint(x: cx, y: bottom),
+                   controlPoint1: NSPoint(x: cx + w / 2, y: bottom + h * 0.54),
+                   controlPoint2: NSPoint(x: cx + w * 0.20, y: bottom + h * 0.24))
+        path.close()
+        if filled {
+            NSColor(red: 1.0, green: 0.42, blue: 0.58, alpha: 1).setFill()
+            path.fill()
+            NSColor(white: 1, alpha: 0.55).setStroke()
+            path.lineWidth = 1
+            path.stroke()
+        } else {
+            NSColor(white: 0.12, alpha: 0.42).setFill()
+            path.fill()
+            NSColor(white: 0.95, alpha: 0.85).setStroke()
+            path.lineWidth = 1.2
+            path.stroke()
+        }
+    }
+
+    override func mouseDown(with event: NSEvent) { onTap?() }
+}
+
 final class CardView: NSView {
     let theme: Theme
-    let isFavorite: Bool
+    let isMostUsed: Bool
     let isCurrent: Bool
     var onSelect: (() -> Void)?
+    var onToggleHeart: (() -> Void)?
+    var onRename: (() -> Void)?
+    var onRenumber: (() -> Void)?
+    private var heartView: HeartView?
 
-    init(theme: Theme, isFavorite: Bool, isCurrent: Bool, onSelect: @escaping () -> Void) {
+    init(theme: Theme, isMostUsed: Bool, isCurrent: Bool,
+         onSelect: @escaping () -> Void,
+         onToggleHeart: @escaping () -> Void,
+         onRename: @escaping () -> Void,
+         onRenumber: @escaping () -> Void) {
         self.theme = theme
-        self.isFavorite = isFavorite
+        self.isMostUsed = isMostUsed
         self.isCurrent = isCurrent
         self.onSelect = onSelect
+        self.onToggleHeart = onToggleHeart
+        self.onRename = onRename
+        self.onRenumber = onRenumber
         super.init(frame: NSRect(x: 0, y: 0, width: 226, height: 208))
         wantsLayer = true
         layer?.cornerRadius = 14
@@ -376,6 +433,13 @@ final class CardView: NSView {
         iv.layer?.masksToBounds = true
         addSubview(iv)
 
+        let heart = HeartView(frame: NSRect(x: 188, y: 62, width: 26, height: 24))
+        heart.filled = theme.favorite
+        heart.alphaValue = theme.favorite ? 1 : 0      // 未收藏默认隐藏，悬停才浮现
+        heart.onTap = { [weak self] in self?.onToggleHeart?() }
+        addSubview(heart)
+        heartView = heart
+
         let badge = NSTextField(labelWithString: String(format: "#%02d", theme.number))
         badge.frame = NSRect(x: 18, y: 172, width: 70, height: 20)
         badge.font = NSFont.monospacedDigitSystemFont(ofSize: 13, weight: .bold)
@@ -390,7 +454,8 @@ final class CardView: NSView {
         addSubview(name)
 
         var sub = "用过 \(theme.count) 次"
-        if isFavorite && theme.count > 0 { sub += "  ·  ★ 最爱" }
+        if isMostUsed && theme.count > 0 { sub += "  ·  ★ 最常用" }
+        if theme.favorite { sub += "  ·  ♥ 已收藏" }
         if isCurrent { sub += "  ·  当前" }
         let subLabel = NSTextField(labelWithString: sub)
         subLabel.frame = NSRect(x: 10, y: 10, width: 206, height: 16)
@@ -403,6 +468,38 @@ final class CardView: NSView {
     required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
 
     override func mouseDown(with event: NSEvent) { onSelect?() }
+
+    override func updateTrackingAreas() {
+        super.updateTrackingAreas()
+        for area in trackingAreas { removeTrackingArea(area) }
+        addTrackingArea(NSTrackingArea(rect: .zero,
+                                       options: [.mouseEnteredAndExited, .activeInActiveApp, .inVisibleRect],
+                                       owner: self, userInfo: nil))
+    }
+
+    override func mouseEntered(with event: NSEvent) {
+        if !theme.favorite { heartView?.alphaValue = 0.45 }
+    }
+
+    override func mouseExited(with event: NSEvent) {
+        if !theme.favorite { heartView?.alphaValue = 0 }
+    }
+
+    override func menu(for event: NSEvent) -> NSMenu? {
+        let m = NSMenu()
+        let r = NSMenuItem(title: "重命名…", action: #selector(doRename), keyEquivalent: "")
+        r.target = self
+        let n = NSMenuItem(title: "修改编号…", action: #selector(doRenumber), keyEquivalent: "")
+        n.target = self
+        let f = NSMenuItem(title: theme.favorite ? "取消收藏" : "收藏", action: #selector(doHeart), keyEquivalent: "")
+        f.target = self
+        m.addItem(r); m.addItem(n); m.addItem(NSMenuItem.separator()); m.addItem(f)
+        return m
+    }
+
+    @objc private func doRename() { onRename?() }
+    @objc private func doRenumber() { onRenumber?() }
+    @objc private func doHeart() { onToggleHeart?() }
 }
 
 // MARK: - 主程序
@@ -512,33 +609,118 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     func reloadGrid() {
-        themes = discoverThemes()
+        var list = discoverThemes()
+        // 收藏置顶，其余按编号
+        list.sort { a, b in
+            if a.favorite != b.favorite { return a.favorite && !b.favorite }
+            return a.number < b.number
+        }
+        themes = list
         for v in grid.subviews { v.removeFromSuperview() }
-        let favorite = themes.max(by: { $0.count < $1.count })
-        let favID = (favorite?.count ?? 0) > 0 ? favorite?.id : nil
+        let mostUsed = list.max(by: { $0.count < $1.count })
+        let mostUsedID = (mostUsed?.count ?? 0) > 0 ? mostUsed?.id : nil
         let current = currentThemeID()
         lastCurrent = current
 
         let perRow = 4, cardW = 226, cardH = 208, gap = 12, pad = 8
         var row = 0, col = 0
-        for t in themes {
-            let card = CardView(theme: t, isFavorite: t.id == favID, isCurrent: t.id == current) { [weak self] in
-                self?.apply(t)
-            }
+        for t in list {
+            let card = CardView(
+                theme: t,
+                isMostUsed: t.id == mostUsedID,
+                isCurrent: t.id == current,
+                onSelect: { [weak self] in self?.apply(t) },
+                onToggleHeart: { [weak self] in self?.toggleFavorite(t) },
+                onRename: { [weak self] in self?.renameTheme(t) },
+                onRenumber: { [weak self] in self?.renumberTheme(t) }
+            )
             card.frame.origin = NSPoint(x: pad + col * (cardW + gap),
                                         y: pad + row * (cardH + gap))
             grid.addSubview(card)
             col += 1
             if col == perRow { col = 0; row += 1 }
         }
-        let rows = max(1, (themes.count + perRow - 1) / perRow)
+        let rows = max(1, (list.count + perRow - 1) / perRow)
         grid.frame = NSRect(x: 0, y: 0, width: 950,
                             height: CGFloat(pad * 2 + rows * cardH + (rows - 1) * gap))
         var cur = ""
-        if let c = themes.first(where: { $0.id == current }) {
+        if let c = list.first(where: { $0.id == current }) {
             cur = "当前：#\(String(format: "%02d", c.number)) \(c.name)"
         }
-        statusLabel.stringValue = "共 \(themes.count) 套壁纸" + (cur.isEmpty ? "" : "　·　" + cur)
+        let favCount = list.filter { $0.favorite }.count
+        statusLabel.stringValue = "共 \(list.count) 套壁纸"
+            + (favCount > 0 ? "　·　收藏 \(favCount)" : "")
+            + (cur.isEmpty ? "" : "　·　" + cur)
+    }
+
+    // MARK: 收藏 / 改名 / 改编号
+
+    func toggleFavorite(_ t: Theme) {
+        var usage = loadUsage()
+        var favs = Set((usage["favorites"] as? [String]) ?? [])
+        if favs.contains(t.id) { favs.remove(t.id) } else { favs.insert(t.id) }
+        usage["favorites"] = Array(favs).sorted()
+        saveUsage(usage)
+        reloadGrid()
+    }
+
+    func patchThemeJSON(dir: String, mutate: (inout [String: Any]) -> Void) {
+        let path = (dir as NSString).appendingPathComponent("theme.json")
+        guard let data = FileManager.default.contents(atPath: path),
+              var meta = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else { return }
+        mutate(&meta)
+        if let out = try? JSONSerialization.data(withJSONObject: meta,
+                                                 options: [.prettyPrinted, .sortedKeys]) {
+            try? out.write(to: URL(fileURLWithPath: path))
+        }
+    }
+
+    func renameTheme(_ t: Theme) {
+        guard let input = prompt("重命名壁纸", "给「\(t.name)」起个新名字", t.name) else { return }
+        let name = input.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !name.isEmpty else { return }
+        let dir = (themesRoot as NSString).appendingPathComponent(t.id)
+        patchThemeJSON(dir: dir) { meta in
+            meta["name"] = name
+            meta["promoSub"] = name
+        }
+        if currentThemeID() == t.id {
+            let active = (stateRoot as NSString).appendingPathComponent("theme")
+            patchThemeJSON(dir: active) { meta in
+                meta["name"] = name
+                meta["promoSub"] = name
+            }
+        }
+        reloadGrid()
+        statusLabel.stringValue = "已重命名为「\(name)」"
+    }
+
+    func renumberTheme(_ t: Theme) {
+        guard let input = prompt("修改编号", "输入 1–999 之间的新编号", String(t.number)),
+              let n = Int(input.trimmingCharacters(in: .whitespaces)), n >= 1, n <= 999 else { return }
+        var usage = loadUsage()
+        var numbers = usage["numbers"] as? [String: Int] ?? [:]
+        if n != t.number, let other = numbers.first(where: { $0.value == n && $0.key != t.id })?.key {
+            numbers[other] = t.number
+        }
+        numbers[t.id] = n
+        usage["numbers"] = numbers
+        saveUsage(usage)
+        reloadGrid()
+        statusLabel.stringValue = "编号已改为 #\(String(format: "%02d", n))"
+    }
+
+    func prompt(_ title: String, _ message: String, _ value: String) -> String? {
+        let alert = NSAlert()
+        alert.messageText = title
+        alert.informativeText = message
+        alert.addButton(withTitle: "确定")
+        alert.addButton(withTitle: "取消")
+        let field = NSTextField(frame: NSRect(x: 0, y: 0, width: 260, height: 24))
+        field.stringValue = value
+        alert.accessoryView = field
+        alert.window.initialFirstResponder = field
+        return alert.runModal() == .alertFirstButtonReturn ? field.stringValue : nil
     }
 
     @objc func addWallpapers() {
@@ -692,6 +874,50 @@ if let idx = CommandLine.arguments.firstIndex(of: "--snapshot"),
             print("snapshot written")
         }
     }
+    exit(0)
+}
+
+// MARK: - 无界面调试用
+
+if let i = CommandLine.arguments.firstIndex(of: "--favorite"),
+   i + 1 < CommandLine.arguments.count {
+    let id = CommandLine.arguments[i + 1]
+    var u = loadUsage()
+    var f = Set((u["favorites"] as? [String]) ?? [])
+    if f.contains(id) { f.remove(id); print("unfavorited \(id)") }
+    else { f.insert(id); print("favorited \(id)") }
+    u["favorites"] = Array(f).sorted()
+    saveUsage(u)
+    exit(0)
+}
+
+if let i = CommandLine.arguments.firstIndex(of: "--set-name"),
+   i + 2 < CommandLine.arguments.count {
+    let id = CommandLine.arguments[i + 1], name = CommandLine.arguments[i + 2]
+    let path = (((themesRoot as NSString).appendingPathComponent(id)) as NSString).appendingPathComponent("theme.json")
+    if let data = FileManager.default.contents(atPath: path),
+       var meta = try? JSONSerialization.jsonObject(with: data) as? [String: Any] {
+        meta["name"] = name; meta["promoSub"] = name
+        if let out = try? JSONSerialization.data(withJSONObject: meta, options: [.prettyPrinted, .sortedKeys]) {
+            try? out.write(to: URL(fileURLWithPath: path))
+            print("renamed \(id) -> \(name)")
+        }
+    }
+    exit(0)
+}
+
+if let i = CommandLine.arguments.firstIndex(of: "--set-number"),
+   i + 2 < CommandLine.arguments.count {
+    let id = CommandLine.arguments[i + 1]
+    guard let n = Int(CommandLine.arguments[i + 2]) else { print("bad number"); exit(1) }
+    var u = loadUsage()
+    var nums = u["numbers"] as? [String: Int] ?? [:]
+    if let other = nums.first(where: { $0.value == n && $0.key != id })?.key,
+       let old = nums[id] { nums[other] = old }
+    nums[id] = n
+    u["numbers"] = nums
+    saveUsage(u)
+    print("set \(id) -> #\(n)")
     exit(0)
 }
 
