@@ -44,3 +44,13 @@ macOS 原生壁纸管理器，用来给 Codex Dream Skin 换壁纸。
 ```bash
 shasum -a 256 -c gpt-wallpaper-macos.zip.sha256
 ```
+
+## 联系与投稿
+
+有建议、Bug 反馈或壁纸投稿，欢迎联系作者：
+
+- 邮箱：**zhumaoqing88@gmail.com**
+- 邮箱：**15927080372@163.com**
+- **QQ（推荐）：1809875746**
+
+壁纸投稿请附上原图与想要的名称，我会检查后加进 `wallpapers/`。

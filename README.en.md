@@ -23,6 +23,16 @@ flow that turns any image into a matching theme pack.
 > Upstream injects themes into the ChatGPT / Codex desktop app; this project only manages wallpapers,
 > generates theme packs, and calls upstream's `switch-theme-macos.sh` to apply them.
 
+## Contact & submissions
+
+Suggestions, bug reports, or wallpaper submissions are welcome:
+
+- Email: **zhumaoqing88@gmail.com**
+- Email: **15927080372@163.com**
+- **QQ (preferred): 1809875746**
+
+For wallpaper submissions please include the original image and a preferred name.
+
 ![Manager window](docs/screenshot-manager.jpg)
 
 ## Bundled wallpapers
