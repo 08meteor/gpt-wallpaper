@@ -27,6 +27,8 @@ flow that turns any image into a matching theme pack.
 
 ## Bundled wallpapers
 
+![初始壁纸](wallpapers/preview.jpg)
+
 `wallpapers/` ships 9 starter wallpapers (original artwork by the repo author), numbered to match the app:
 
 | | | |

@@ -24,6 +24,8 @@
 
 ## 自带壁纸
 
+![初始壁纸](wallpapers/preview.jpg)
+
 仓库里 `wallpapers/` 附了 9 张初始壁纸（作者原创），编号与程序内一致：
 
 | | | |
