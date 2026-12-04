@@ -465,6 +465,7 @@ let PALETTE_BLACK = Palette(
 var uiStyle: UIStyle = .system
 var PAL: Palette = PALETTE_GRAY
 var blurAmount: Double = 10
+var intensityAmount: Double = 50
 
 func resolvedPalette() -> Palette {
     switch uiStyle {
@@ -743,6 +744,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     var appearancePopup: NSPopUpButton!
     var blurSlider: NSSlider!
     var blurValueLabel: NSTextField!
+    var intensitySlider: NSSlider!
+    var intensityValueLabel: NSTextField!
     var intervalPopup: NSPopUpButton!
     var statusLabel: NSTextField!
     var applying = false
@@ -754,6 +757,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let settings = loadUsage()
         uiStyle = UIStyle(rawValue: (settings["uiStyle"] as? String) ?? "system") ?? .system
         blurAmount = (settings["blur"] as? Double) ?? 10
+        intensityAmount = (settings["intensity"] as? Double) ?? 50
         applyAppearance()
     }
 
@@ -836,29 +840,50 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         addBtn.onClick = { [weak self] in self?.addWallpapers() }
         root.addSubview(addBtn)
 
-        // 面板模糊
+        // 壁纸强度（在 GPT 里的呈现程度）
+        let intLabel = NSTextField(labelWithString: "壁纸强度")
+        intLabel.frame = NSRect(x: 24, y: 610, width: 64, height: 18)
+        intLabel.font = NSFont.systemFont(ofSize: 12)
+        intLabel.textColor = PAL.hint
+        root.addSubview(intLabel)
+
+        let iSlider = NSSlider(value: intensityAmount, minValue: 0, maxValue: 100,
+                               target: self, action: #selector(intensityChanged(_:)))
+        iSlider.frame = NSRect(x: 92, y: 606, width: 170, height: 24)
+        iSlider.isContinuous = false
+        root.addSubview(iSlider)
+        intensitySlider = iSlider
+
+        let iValue = NSTextField(labelWithString: String(format: "%.0f%%", intensityAmount))
+        iValue.frame = NSRect(x: 266, y: 610, width: 46, height: 18)
+        iValue.font = NSFont.monospacedDigitSystemFont(ofSize: 12, weight: .medium)
+        iValue.textColor = PAL.sub
+        root.addSubview(iValue)
+        intensityValueLabel = iValue
+
+        // 面板模糊（毛玻璃，与壁纸强度不同）
         let blurLabel = NSTextField(labelWithString: "面板模糊")
-        blurLabel.frame = NSRect(x: 24, y: 610, width: 62, height: 18)
+        blurLabel.frame = NSRect(x: 330, y: 610, width: 62, height: 18)
         blurLabel.font = NSFont.systemFont(ofSize: 12)
         blurLabel.textColor = PAL.hint
         root.addSubview(blurLabel)
 
         let slider = NSSlider(value: blurAmount, minValue: 0, maxValue: 30,
                               target: self, action: #selector(blurChanged(_:)))
-        slider.frame = NSRect(x: 92, y: 606, width: 300, height: 24)
+        slider.frame = NSRect(x: 396, y: 606, width: 170, height: 24)
         slider.isContinuous = false
         root.addSubview(slider)
         blurSlider = slider
 
         let blurValue = NSTextField(labelWithString: String(format: "%.0f px", blurAmount))
-        blurValue.frame = NSRect(x: 398, y: 610, width: 60, height: 18)
+        blurValue.frame = NSRect(x: 570, y: 610, width: 50, height: 18)
         blurValue.font = NSFont.monospacedDigitSystemFont(ofSize: 12, weight: .medium)
         blurValue.textColor = PAL.sub
         root.addSubview(blurValue)
         blurValueLabel = blurValue
 
         statusLabel = NSTextField(labelWithString: "")
-        statusLabel.frame = NSRect(x: 470, y: 610, width: 500, height: 18)
+        statusLabel.frame = NSRect(x: 626, y: 610, width: 350, height: 18)
         statusLabel.alignment = .right
         statusLabel.font = NSFont.systemFont(ofSize: 12)
         statusLabel.textColor = PAL.hint
@@ -896,25 +921,36 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         rebuildUI()
     }
 
+    @objc func intensityChanged(_ sender: NSSlider) {
+        intensityAmount = sender.doubleValue
+        intensityValueLabel?.stringValue = String(format: "%.0f%%", intensityAmount)
+        var usage = loadUsage()
+        usage["intensity"] = intensityAmount
+        saveUsage(usage)
+        if let id = currentThemeID() { writePref(id, key: "transparency", value: intensityAmount) }
+        kickInjector()
+        statusLabel.stringValue = "壁纸强度已设为 \(Int(intensityAmount))%"
+    }
+
     @objc func blurChanged(_ sender: NSSlider) {
         blurAmount = sender.doubleValue
         blurValueLabel?.stringValue = String(format: "%.0f px", blurAmount)
         var usage = loadUsage()
         usage["blur"] = blurAmount
         saveUsage(usage)
-        if let id = currentThemeID() { writeBlurPref(id, blurAmount) }
+        if let id = currentThemeID() { writePref(id, key: "blur", value: blurAmount) }
         kickInjector()
         statusLabel.stringValue = "面板模糊已设为 \(Int(blurAmount)) px"
     }
 
-    func writeBlurPref(_ themeID: String, _ value: Double) {
+    func writePref(_ themeID: String, key: String, value: Double) {
         let path = (stateRoot as NSString).appendingPathComponent("theme-preferences.json")
         var data = (try? JSONSerialization.jsonObject(with: Data(contentsOf: URL(fileURLWithPath: path))))
             as? [String: Any] ?? ["schemaVersion": 1, "themes": [String: Any]()]
         if data["schemaVersion"] as? Int != 1 { data["schemaVersion"] = 1 }
         var themes = data["themes"] as? [String: Any] ?? [:]
         var entry = themes[themeID] as? [String: Any] ?? [:]
-        entry["blur"] = value
+        entry[key] = value
         themes[themeID] = entry
         data["themes"] = themes
         if let out = try? JSONSerialization.data(withJSONObject: data, options: [.prettyPrinted, .sortedKeys]) {
@@ -1219,7 +1255,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 self.applying = false
                 if ok {
                     bumpCount(theme.id)
-                    self.writeBlurPref(theme.id, blurAmount)
+                    self.writePref(theme.id, key: "blur", value: blurAmount)
+                    self.writePref(theme.id, key: "transparency", value: intensityAmount)
                     self.kickInjector()
                     self.reloadGrid()
                     self.statusLabel.stringValue = "已切换：#\(String(format: "%02d", theme.number)) \(theme.name)"
