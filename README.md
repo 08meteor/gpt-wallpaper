@@ -22,6 +22,18 @@
 
 ![主界面](docs/screenshot-manager.jpg)
 
+## 自带壁纸
+
+仓库里 `wallpapers/` 附了 9 张初始壁纸（作者原创），编号与程序内一致：
+
+| | | |
+|---|---|---|
+| #01 白龙娘 · 极光霜原 | #02 白龙娘 · 碧海晴岚 | #06 绯焰 · 锁链蔷薇 |
+| #07 GPT娘 · 白龙月夜 | #11 白龙娘 · 月悬霓城 | #12 白龙娘 · 霓樱夜雨 |
+| #14 白龙娘 · 樱岸春昼 | #15 白龙娘 · 星屑长夜 | #19 白龙娘 · 深夜自拍 |
+
+点「＋ 添加壁纸」选中即可导入，详见 [wallpapers/README.md](wallpapers/README.md)。
+
 ## 下载
 
 从 [Releases](https://github.com/08meteor/gpt-wallpaper/releases/latest) 下载 `gpt-wallpaper-macos.zip`，

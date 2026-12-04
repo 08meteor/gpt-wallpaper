@@ -1,0 +1,60 @@
+{
+  "schema": 1,
+  "description": "gpt壁纸 自带初始壁纸（作者原创）",
+  "wallpapers": [
+    {
+      "number": 1,
+      "name": "白龙娘 · 极光霜原",
+      "file": "01-aurora-frost.jpg",
+      "themeId": "img-aurora-frost"
+    },
+    {
+      "number": 2,
+      "name": "白龙娘 · 碧海晴岚",
+      "file": "02-azure-shore.jpg",
+      "themeId": "img-azure-shore"
+    },
+    {
+      "number": 6,
+      "name": "绯焰 · 锁链蔷薇",
+      "file": "06-ember-rose.jpg",
+      "themeId": "img-ember-rose"
+    },
+    {
+      "number": 7,
+      "name": "GPT娘 · 白龙月夜",
+      "file": "07-gpt-musume.jpg",
+      "themeId": "img-gpt-musume"
+    },
+    {
+      "number": 11,
+      "name": "白龙娘 · 月悬霓城",
+      "file": "11-moonlit-neon.jpg",
+      "themeId": "img-moonlit-neon"
+    },
+    {
+      "number": 12,
+      "name": "白龙娘 · 霓樱夜雨",
+      "file": "12-neon-sakura.jpg",
+      "themeId": "img-neon-sakura"
+    },
+    {
+      "number": 14,
+      "name": "白龙娘 · 樱岸春昼",
+      "file": "14-spring-blossom.jpg",
+      "themeId": "img-spring-blossom"
+    },
+    {
+      "number": 15,
+      "name": "白龙娘 · 星屑长夜",
+      "file": "15-stardust-night.jpg",
+      "themeId": "img-stardust-night"
+    },
+    {
+      "number": 19,
+      "name": "白龙娘 · 深夜自拍",
+      "file": "19-late-night-selfie.jpg",
+      "themeId": "img-user-1796322384-1"
+    }
+  ]
+}

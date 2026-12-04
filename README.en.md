@@ -25,6 +25,18 @@ flow that turns any image into a matching theme pack.
 
 ![Manager window](docs/screenshot-manager.jpg)
 
+## Bundled wallpapers
+
+`wallpapers/` ships 9 starter wallpapers (original artwork by the repo author), numbered to match the app:
+
+| | | |
+|---|---|---|
+| #01 Aurora Frost | #02 Azure Shore | #06 Ember Rose |
+| #07 White Dragon Night | #11 Moonlit Neon | #12 Neon Sakura |
+| #14 Spring Blossom | #15 Stardust Night | #19 Late-night Selfie |
+
+Import them with **＋ Add wallpaper**. See [wallpapers/README.md](wallpapers/README.md).
+
 ## Download
 
 Grab `gpt-wallpaper-macos.zip` from [Releases](https://github.com/08meteor/gpt-wallpaper/releases/latest)
