@@ -95,3 +95,23 @@ jobs:
             dist/gpt-wallpaper-macos.zip.sha256
           fail_on_unmatched_files: true
           overwrite_files: true
+
+      - name: Ensure release body
+        uses: actions/github-script@v7
+        with:
+          script: |
+            const fs = require('fs');
+            const body = fs.readFileSync('.github/release-notes.md', 'utf8');
+            const tag = context.ref.replace('refs/tags/', '');
+            const { data } = await github.rest.repos.getReleaseByTag({
+              owner: context.repo.owner, repo: context.repo.repo, tag
+            });
+            if ((data.body || '').trim() !== body.trim()) {
+              await github.rest.repos.updateRelease({
+                owner: context.repo.owner, repo: context.repo.repo,
+                release_id: data.id, body
+              });
+              core.info('release body updated');
+            } else {
+              core.info('release body already up to date');
+            }
