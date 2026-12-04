@@ -225,19 +225,103 @@ func jpegData(_ cg: CGImage, quality: Double = 0.88) -> Data? {
     return data as Data
 }
 
+
+// MARK: - GIF 处理
+
+func isAnimatedGIF(_ url: URL) -> Bool {
+    guard let src = CGImageSourceCreateWithURL(url as CFURL, nil) else { return false }
+    return CGImageSourceGetCount(src) > 1
+}
+
+// ChatGPT 渲染层对单个内联 CSS 值有约 2MB 上限，base64 后约放大 1.34 倍
+let GIF_BASE64_BUDGET = 1_400_000
+
+func compressGIF(_ data: Data, maxWidth: CGFloat, step: Int) -> Data? {
+    guard let src = CGImageSourceCreateWithData(data as CFData, nil) else { return nil }
+    let count = CGImageSourceGetCount(src)
+    guard count > 1 else { return nil }
+    let out = NSMutableData()
+    guard let dest = CGImageDestinationCreateWithData(out, "com.compuserve.gif" as CFString,
+                                                      (count + step - 1) / step, nil) else { return nil }
+    CGImageDestinationSetProperties(dest, [
+        kCGImagePropertyGIFDictionary: [kCGImagePropertyGIFLoopCount: 0]
+    ] as CFDictionary)
+    for i in stride(from: 0, to: count, by: step) {
+        guard let frame = CGImageSourceCreateImageAtIndex(src, i, nil) else { continue }
+        let delay: Double = {
+            guard let props = CGImageSourceCopyPropertiesAtIndex(src, i, nil) as? [CFString: Any],
+                  let gif = props[kCGImagePropertyGIFDictionary] as? [CFString: Any],
+                  let d = gif[kCGImagePropertyGIFDelayTime] as? Double, d > 0.01 else { return 0.08 }
+            return min(d * Double(step), 0.5)
+        }()
+        var image = frame
+        if maxWidth > 0, CGFloat(frame.width) > maxWidth {
+            let ratio = maxWidth / CGFloat(frame.width)
+            let w = Int(maxWidth), h = max(1, Int(CGFloat(frame.height) * ratio))
+            if let ctx = CGContext(data: nil, width: w, height: h, bitsPerComponent: 8, bytesPerRow: 0,
+                                   space: CGColorSpaceCreateDeviceRGB(),
+                                   bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) {
+                ctx.interpolationQuality = .high
+                ctx.draw(frame, in: CGRect(x: 0, y: 0, width: w, height: h))
+                if let scaled = ctx.makeImage() { image = scaled }
+            }
+        }
+        CGImageDestinationAddImage(dest, image, [
+            kCGImagePropertyGIFDictionary: [
+                kCGImagePropertyGIFDelayTime: delay,
+                kCGImagePropertyGIFUnclampedDelayTime: delay,
+            ]
+        ] as CFDictionary)
+    }
+    guard CGImageDestinationFinalize(dest) else { return nil }
+    return out as Data
+}
+
+func fitGIF(_ data: Data) -> Data? {
+    if data.count <= GIF_BASE64_BUDGET { return data }
+    for (w, step) in [(CGFloat(0), 1), (CGFloat(640), 2), (CGFloat(480), 2), (CGFloat(400), 3)] {
+        if let out = compressGIF(data, maxWidth: w, step: step), out.count <= GIF_BASE64_BUDGET {
+            return out
+        }
+    }
+    return nil
+}
+
 func makeTheme(from url: URL, index: Int, forcedID: String? = nil, forcedName: String? = nil) -> String? {
-    guard let cg = cgImage(from: url) else { return nil }
-    let wide = paddedWide(cg)
-    guard let data = jpegData(wide), data.count > 0, data.count < 10 * 1024 * 1024 else { return nil }
+    let isGIF = url.pathExtension.lowercased() == "gif" && isAnimatedGIF(url)
+    var gifData: Data? = nil
+    var cg: CGImage!
+    if isGIF {
+        guard let raw = try? Data(contentsOf: url) else { return nil }
+        guard let fitted = fitGIF(raw) else {
+            NSLog("[gpt壁纸] GIF 过大，压缩后仍超出限制: %@", url.lastPathComponent)
+            return nil
+        }
+        gifData = fitted
+        guard let src = CGImageSourceCreateWithData(fitted as CFData, nil),
+              let first = CGImageSourceCreateImageAtIndex(src, 0, nil) else { return nil }
+        cg = first
+    } else {
+        guard let loaded = cgImage(from: url) else { return nil }
+        cg = paddedWide(loaded)
+    }
+    let data: Data
+    if let gifData {
+        data = gifData
+    } else {
+        guard let jpg = jpegData(cg), jpg.count > 0, jpg.count < 10 * 1024 * 1024 else { return nil }
+        data = jpg
+    }
     let fm = FileManager.default
     let ts = Int(Date().timeIntervalSince1970)
     let id = forcedID ?? "img-user-\(ts)-\(index)"
     let dir = (themesRoot as NSString).appendingPathComponent(id)
     try? fm.createDirectory(atPath: dir, withIntermediateDirectories: true)
-    let imgPath = (dir as NSString).appendingPathComponent("background.jpg")
+    let imgName = gifData == nil ? "background.jpg" : "background.gif"
+    let imgPath = (dir as NSString).appendingPathComponent(imgName)
     do { try data.write(to: URL(fileURLWithPath: imgPath)) } catch { return nil }
 
-    var colors = palette(from: wide)
+    var colors = palette(from: cg)
     colors.removeValue(forKey: "_avgV")
     let rawName = url.deletingPathExtension().lastPathComponent
     let name = forcedName ?? (rawName.isEmpty ? "我的壁纸 \(index)" : rawName)
@@ -251,7 +335,7 @@ func makeTheme(from url: URL, index: Int, forcedID: String? = nil, forcedName: S
         "projectLabel": "◇  选择项目",
         "statusText": "DREAM SKIN ONLINE",
         "quote": "MAKE SOMETHING WONDERFUL",
-        "image": "background.jpg",
+        "image": imgName,
         "appearance": "dark",
         "art": ["focusX": 0.4, "focusY": 0.4, "safeArea": "right", "taskMode": "full"],
         "colors": colors,
@@ -455,6 +539,35 @@ final class FocusTextField: NSTextField {
     }
 }
 
+
+final class PencilButton: NSView {
+    var onTap: (() -> Void)?
+
+    override func draw(_ dirtyRect: NSRect) {
+        let bg = NSBezierPath(roundedRect: bounds.insetBy(dx: 0.5, dy: 0.5), xRadius: 5, yRadius: 5)
+        PAL.pillBg.withAlphaComponent(0.95).setFill()
+        bg.fill()
+
+        let cx = bounds.midX, cy = bounds.midY
+        let body = NSBezierPath()
+        body.move(to: NSPoint(x: cx - 4.6, y: cy + 4.6))
+        body.line(to: NSPoint(x: cx + 3.2, y: cy - 3.2))
+        body.lineWidth = 2.6
+        PAL.pillText.setStroke()
+        body.stroke()
+
+        let tip = NSBezierPath()
+        tip.move(to: NSPoint(x: cx - 6.2, y: cy + 6.2))
+        tip.line(to: NSPoint(x: cx - 4.2, y: cy + 1.6))
+        tip.line(to: NSPoint(x: cx - 1.6, y: cy + 4.2))
+        tip.close()
+        PAL.pillText.setFill()
+        tip.fill()
+    }
+
+    override func mouseDown(with event: NSEvent) { onTap?() }
+}
+
 final class HeartView: NSView {
     var filled = false { didSet { needsDisplay = true } }
     var onTap: (() -> Void)?
@@ -506,13 +619,16 @@ final class CardView: NSView {
     var onToggleHeart: (() -> Void)?
     var onRename: (() -> Void)?
     var onRenumber: (() -> Void)?
+    var onEdit: (() -> Void)?
     private var heartView: HeartView?
+    private var pencilView: PencilButton?
 
     init(theme: Theme, isMostUsed: Bool, isCurrent: Bool,
          onSelect: @escaping () -> Void,
          onToggleHeart: @escaping () -> Void,
          onRename: @escaping () -> Void,
-         onRenumber: @escaping () -> Void) {
+         onRenumber: @escaping () -> Void,
+         onEdit: @escaping () -> Void) {
         self.theme = theme
         self.isMostUsed = isMostUsed
         self.isCurrent = isCurrent
@@ -520,6 +636,7 @@ final class CardView: NSView {
         self.onToggleHeart = onToggleHeart
         self.onRename = onRename
         self.onRenumber = onRenumber
+        self.onEdit = onEdit
         super.init(frame: NSRect(x: 0, y: 0, width: 226, height: 208))
         wantsLayer = true
         layer?.cornerRadius = 14
@@ -549,7 +666,7 @@ final class CardView: NSView {
         addSubview(badge)
 
         let name = NSTextField(labelWithString: theme.name)
-        name.frame = NSRect(x: 10, y: 30, width: 206, height: 20)
+        name.frame = NSRect(x: 10, y: 30, width: 174, height: 20)
         name.font = NSFont.systemFont(ofSize: 12.5, weight: .medium)
         name.textColor = PAL.text
         name.lineBreakMode = .byTruncatingTail
@@ -565,6 +682,13 @@ final class CardView: NSView {
         subLabel.textColor = PAL.sub
         subLabel.lineBreakMode = .byTruncatingTail
         addSubview(subLabel)
+
+        let pencil = PencilButton(frame: NSRect(x: 188, y: 30, width: 20, height: 20))
+        pencil.alphaValue = ProcessInfo.processInfo.environment["DSH_PENCIL"] == "1" ? 1 : 0
+        pencil.toolTip = "编辑名称与编号"
+        pencil.onTap = { [weak self] in self?.onEdit?() }
+        addSubview(pencil)
+        pencilView = pencil
     }
 
     required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
@@ -581,15 +705,17 @@ final class CardView: NSView {
 
     override func mouseEntered(with event: NSEvent) {
         if !theme.favorite { heartView?.alphaValue = 0.45 }
+        pencilView?.alphaValue = 1
     }
 
     override func mouseExited(with event: NSEvent) {
         if !theme.favorite { heartView?.alphaValue = 0 }
+        pencilView?.alphaValue = 0
     }
 
     override func menu(for event: NSEvent) -> NSMenu? {
         let m = NSMenu()
-        let r = NSMenuItem(title: "重命名…", action: #selector(doRename), keyEquivalent: "")
+        let r = NSMenuItem(title: "编辑名称与编号…", action: #selector(doRename), keyEquivalent: "")
         r.target = self
         let n = NSMenuItem(title: "修改编号…", action: #selector(doRenumber), keyEquivalent: "")
         n.target = self
@@ -830,8 +956,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 isCurrent: t.id == current,
                 onSelect: { [weak self] in self?.apply(t) },
                 onToggleHeart: { [weak self] in self?.toggleFavorite(t) },
-                onRename: { [weak self] in self?.renameTheme(t) },
-                onRenumber: { [weak self] in self?.renumberTheme(t) }
+                onRename: { [weak self] in self?.editTheme(t) },
+                onRenumber: { [weak self] in self?.renumberTheme(t) },
+                onEdit: { [weak self] in self?.editTheme(t) }
             )
             card.frame.origin = NSPoint(x: pad + col * (cardW + gap),
                                         y: pad + row * (cardH + gap))
@@ -872,6 +999,85 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                                                  options: [.prettyPrinted, .sortedKeys]) {
             try? out.write(to: URL(fileURLWithPath: path))
         }
+    }
+
+    func applyRename(_ id: String, _ newName: String) {
+        let name = newName.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !name.isEmpty else { return }
+        let dir = (themesRoot as NSString).appendingPathComponent(id)
+        patchThemeJSON(dir: dir) { meta in
+            meta["name"] = name
+            meta["promoSub"] = name
+        }
+        if currentThemeID() == id {
+            let active = (stateRoot as NSString).appendingPathComponent("theme")
+            patchThemeJSON(dir: active) { meta in
+                meta["name"] = name
+                meta["promoSub"] = name
+            }
+        }
+    }
+
+    func applyNumber(_ id: String, _ n: Int, old: Int) {
+        var usage = loadUsage()
+        var numbers = usage["numbers"] as? [String: Int] ?? [:]
+        if n != old, let other = numbers.first(where: { $0.value == n && $0.key != id })?.key {
+            numbers[other] = old
+        }
+        numbers[id] = n
+        usage["numbers"] = numbers
+        saveUsage(usage)
+    }
+
+    func editTheme(_ t: Theme) {
+        let alert = NSAlert()
+        alert.messageText = "编辑壁纸"
+        alert.informativeText = "可以改名称和编号；编号 1–999，冲突会自动互换"
+        alert.addButton(withTitle: "保存")
+        alert.addButton(withTitle: "取消")
+
+        let box = NSView(frame: NSRect(x: 0, y: 0, width: 320, height: 78))
+        let nameLabel = NSTextField(labelWithString: "名称")
+        nameLabel.frame = NSRect(x: 0, y: 54, width: 40, height: 18)
+        nameLabel.textColor = .secondaryLabelColor
+        let nameField = FocusTextField(frame: NSRect(x: 44, y: 52, width: 276, height: 24))
+        nameField.stringValue = t.name
+        nameField.isEditable = true
+        nameField.usesSingleLineMode = true
+        let numLabel = NSTextField(labelWithString: "编号")
+        numLabel.frame = NSRect(x: 0, y: 16, width: 40, height: 18)
+        numLabel.textColor = .secondaryLabelColor
+        let numField = NSTextField(frame: NSRect(x: 44, y: 14, width: 90, height: 24))
+        numField.stringValue = String(t.number)
+        numField.isEditable = true
+        numField.usesSingleLineMode = true
+        box.addSubview(nameLabel)
+        box.addSubview(nameField)
+        box.addSubview(numLabel)
+        box.addSubview(numField)
+        alert.accessoryView = box
+        alert.window.initialFirstResponder = nameField
+        alert.layout()
+        NSApp.activate(ignoringOtherApps: true)
+        DispatchQueue.main.async {
+            alert.window.makeFirstResponder(nameField)
+            nameField.selectText(nil)
+        }
+        guard alert.runModal() == .alertFirstButtonReturn else { return }
+
+        let newName = nameField.stringValue
+        let numText = numField.stringValue.trimmingCharacters(in: .whitespaces)
+        var changed = false
+        if newName.trimmingCharacters(in: .whitespacesAndNewlines) != t.name {
+            applyRename(t.id, newName)
+            changed = true
+        }
+        if let n = Int(numText), n >= 1, n <= 999, n != t.number {
+            applyNumber(t.id, n, old: t.number)
+            changed = true
+        }
+        reloadGrid()
+        statusLabel.stringValue = changed ? "已保存修改" : "没有改动"
     }
 
     func renameTheme(_ t: Theme) {
