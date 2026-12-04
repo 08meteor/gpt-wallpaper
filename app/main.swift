@@ -534,6 +534,56 @@ func seedBundledWallpapers() -> Int {
 }
 
 
+
+// MARK: - 编号唯一性
+
+func themeIDsOnDisk() -> [String] {
+    guard let dirs = try? FileManager.default.contentsOfDirectory(atPath: themesRoot) else { return [] }
+    return dirs.filter { dir in
+        FileManager.default.fileExists(atPath:
+            ((themesRoot as NSString).appendingPathComponent(dir) as NSString).appendingPathComponent("theme.json"))
+    }.sorted()
+}
+
+/// 保证：① 每个存在的主题都有编号；② 编号互不重复；③ 已删除主题的编号被回收
+@discardableResult
+func normalizeNumbers() -> [String: Int] {
+    var usage = loadUsage()
+    var numbers = usage["numbers"] as? [String: Int] ?? [:]
+    let ids = themeIDsOnDisk()
+    let idSet = Set(ids)
+
+    // 回收已不存在的主题编号
+    numbers = numbers.filter { idSet.contains($0.key) }
+
+    var used = Set<Int>()
+    var result: [String: Int] = [:]
+    var cursor = 1
+    func takeNext() -> Int {
+        while used.contains(cursor) { cursor += 1 }
+        used.insert(cursor)
+        return cursor
+    }
+
+    // 先按编号排序保留，重复的重新分配
+    for (id, n) in numbers.sorted(by: { ($0.value, $0.key) < ($1.value, $1.key) }) {
+        if used.contains(n) {
+            result[id] = takeNext()
+        } else {
+            used.insert(n)
+            result[id] = n
+        }
+    }
+    // 没有编号的主题补上
+    for id in ids where result[id] == nil {
+        result[id] = takeNext()
+    }
+
+    usage["numbers"] = result
+    saveUsage(usage)
+    return result
+}
+
 // MARK: - 本地 AI 取名
 
 let SCENE_RULES: [(keys: [String], phrase: String)] = [
@@ -853,6 +903,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         loadSettings()
+        normalizeNumbers()
         buildUI()
         seedBundledWallpapers()
         themes = discoverThemes()
@@ -1167,15 +1218,27 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
     }
 
-    func applyNumber(_ id: String, _ n: Int, old: Int) {
+    func applyNumber(_ id: String, _ n: Int, old: Int) -> String? {
         var usage = loadUsage()
         var numbers = usage["numbers"] as? [String: Int] ?? [:]
+        var swappedName: String? = nil
         if n != old, let other = numbers.first(where: { $0.value == n && $0.key != id })?.key {
             numbers[other] = old
+            swappedName = themeDisplayName(other)
         }
         numbers[id] = n
         usage["numbers"] = numbers
         saveUsage(usage)
+        normalizeNumbers()
+        return swappedName
+    }
+
+    func themeDisplayName(_ id: String) -> String? {
+        let path = ((themesRoot as NSString).appendingPathComponent(id) as NSString)
+            .appendingPathComponent("theme.json")
+        guard let data = FileManager.default.contents(atPath: path),
+              let meta = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else { return nil }
+        return meta["name"] as? String
     }
 
     func editTheme(_ t: Theme) {
@@ -1221,12 +1284,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             applyRename(t.id, newName)
             changed = true
         }
+        var swapNote = ""
         if let n = Int(numText), n >= 1, n <= 999, n != t.number {
-            applyNumber(t.id, n, old: t.number)
+            if let swapped = applyNumber(t.id, n, old: t.number) {
+                swapNote = "（#\(String(format: "%02d", n)) 原属「\(swapped)」，已与其互换）"
+            }
             changed = true
         }
         reloadGrid()
-        statusLabel.stringValue = changed ? "已保存修改" : "没有改动"
+        statusLabel.stringValue = changed ? "已保存修改\(swapNote)" : "没有改动"
     }
 
     func renameTheme(_ t: Theme) {
@@ -1429,6 +1495,7 @@ if let idx = CommandLine.arguments.firstIndex(of: "--snapshot"),
    idx + 1 < CommandLine.arguments.count {
     _ = NSApplication.shared
     let d = AppDelegate()
+    normalizeNumbers()
     d.loadSettings()
     d.buildUI()
     d.themes = discoverThemes()
@@ -1489,6 +1556,15 @@ if let i = CommandLine.arguments.firstIndex(of: "--set-number"),
     exit(0)
 }
 
+
+if CommandLine.arguments.contains("--fix-numbers") {
+    let map = normalizeNumbers()
+    print("numbers:", map.count)
+    for (id, n) in map.sorted(by: { ($0.value, $0.key) < ($1.value, $1.key) }).prefix(30) {
+        print(String(format: "  #%02d  %@", n, id))
+    }
+    exit(0)
+}
 
 let app = NSApplication.shared
 let delegate = AppDelegate()
