@@ -1,4 +1,7 @@
-macOS 原生壁纸管理器，用来给 Codex Dream Skin 换壁纸。
+**macOS + Windows 双平台**壁纸管理器，用来给 Codex Dream Skin 换壁纸。
+
+- macOS：下载 `gpt-wallpaper-macos.zip`，解压即用
+- Windows：下载 `gpt-wallpaper-setup.exe`，装完自动建桌面图标
 
 ## 功能
 

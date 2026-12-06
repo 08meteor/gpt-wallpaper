@@ -1,22 +1,25 @@
 # gpt-wallpaper
 
-A native macOS wallpaper manager for your [Codex Dream Skin](https://github.com/Fei-Away/Codex-Dream-Skin) theme library.
-Numbered wallpapers, usage counters, a ★ favorite marker, scheduled random rotation, and an "Add wallpaper"
-flow that turns any image into a matching theme pack.
+A desktop wallpaper manager for your [Codex Dream Skin](https://github.com/Fei-Away/Codex-Dream-Skin) theme library,
+**available for both macOS and Windows**. Numbered wallpapers, usage counters, a ★ favorite marker, scheduled random
+rotation, and an "Add wallpaper" flow that turns any image into a matching theme pack.
 
 [中文说明](README.md)
 
 [![build](https://github.com/08meteor/gpt-wallpaper/actions/workflows/build.yml/badge.svg)](https://github.com/08meteor/gpt-wallpaper/actions/workflows/build.yml)
 [![release](https://img.shields.io/github/v/release/08meteor/gpt-wallpaper)](https://github.com/08meteor/gpt-wallpaper/releases/latest)
 
-**⬇️ [Download the latest gpt-wallpaper-macos.zip](https://github.com/08meteor/gpt-wallpaper/releases/latest)** (unzip to get `gpt壁纸.app`, no build needed)
+**Supported on macOS and Windows** · native desktop apps, no browser involved · self-contained, no runtime required
+
+⬇️ **[macOS](https://github.com/08meteor/gpt-wallpaper/releases/latest)** (`gpt-wallpaper-macos.zip`, unzip to get `gpt壁纸.app`)
+　⬇️ **[Windows installer](https://github.com/08meteor/gpt-wallpaper/releases/latest)** (`gpt-wallpaper-setup.exe`, creates a desktop shortcut)
 
 > ## Important: this is a derivative tool, not the original software
 >
-> This project is a **companion tool built on top of someone else's software, `CodexDreamSkin-v1.5.21.dmg`**.
+> This project is a **companion tool built on top of someone else's software: `CodexDreamSkin-v1.5.21.dmg` (macOS) and `CodexDreamSkin-Setup-v1.5.21.exe` (Windows)**.
 >
 > - Upstream project: **[Fei-Away/Codex-Dream-Skin](https://github.com/Fei-Away/Codex-Dream-Skin)** (MIT, ~15.5k stars)
-> - Upstream release asset: `CodexDreamSkin-v1.5.21.dmg`
+> - Upstream release assets: `CodexDreamSkin-v1.5.21.dmg`, `CodexDreamSkin-Setup-v1.5.21.exe`
 > - This repository does **not** contain upstream engine scripts, injectors, the DMG, or any official binaries.
 >   It only contains the manager I wrote and notes about the compatibility patches.
 >
@@ -49,40 +52,64 @@ For wallpaper submissions please include the original image and a preferred name
 
 **They ship inside the app**: imported automatically on first launch, no manual step needed. You can still use **＋ Add wallpaper** for your own images — see [wallpapers/README.md](wallpapers/README.md).
 
-## Download
+## Download & install
 
-Grab `gpt-wallpaper-macos.zip` from [Releases](https://github.com/08meteor/gpt-wallpaper/releases/latest)
-and unzip it to get `gpt壁纸.app`. CI builds it with an ad-hoc signature; on first launch, if Gatekeeper
-blocks it, right-click the app → **Open**, or use System Settings → Privacy & Security → **Open Anyway**.
+Both platforms ship from [Releases](https://github.com/08meteor/gpt-wallpaper/releases/latest).
+
+### macOS
+
+| File | Notes |
+|---|---|
+| `gpt-wallpaper-macos.zip` | Unzip and move `gpt壁纸.app` to the Desktop or Applications |
+
+The builds are ad-hoc signed. On first launch Gatekeeper may block it: right-click the app → **Open**,
+or allow it under System Settings → Privacy & Security.
+
+### Windows
+
+| File | Notes |
+|---|---|
+| `gpt-wallpaper-setup.exe` | **Recommended.** Installs to Program Files, creates desktop and Start-menu shortcuts, adds an uninstall entry |
+| `gpt-wallpaper-windows.zip` | Portable. Run `gpt-wallpaper.exe`, or double-click `INSTALL.cmd` for a desktop shortcut (no admin required) |
+
+The exe is a self-contained single file; no .NET runtime needed on the target machine.
+
+Both options require the official **Codex Dream Skin for Windows** to be installed first
+(`%LOCALAPPDATA%\CodexDreamSkin`).
 
 ## Features
 
-| Feature | Description |
-|---|---|
-| Native window | AppKit app, no browser involved |
-| Numbering | Each wallpaper gets a stable `#01`–`#NN` id; new ones continue the sequence |
-| Usage count | Incremented on every successful apply, persisted in `usage.json` |
-| ★ Favorite | Automatically marks the most-used wallpaper |
-| Random rotation | On/off toggle with interval (5/10/30/60/120 min) |
-| ＋ Add wallpaper | Native multi-select panel; converts, pads to 16:9, extracts a palette, writes `theme.json` |
-| Gray UI | Neutral gray, readable in both light and dark system appearance |
-| Three palettes | White / gray / black, optionally following the system appearance |
-| Panel blur | Slider for the ChatGPT panel glass blur (0–30 px, 20-point steps, 0 disables) |
-| Wallpaper intensity | How strongly the wallpaper shows through (0–100%, 20-point steps), independent of panel blur |
-| Pencil edit | Hover a card, click the pencil next to the name to edit name and number |
-| AI auto-naming | On-device Vision classifies the scene and combines it with the dominant hue (offline, free) |
-| Unique numbers | No duplicate numbers: conflicts swap automatically and are normalised on launch |
-| Delete | Hover a card and click the red trash icon at the top-right; confirms before deleting and recycles the number |
-| Animated GIF | Animated GIF wallpapers are supported; large files are re-encoded to fit |
-| Favorites (♥) | Heart badge at the bottom-right; **favorites pin to the top** without changing their numbers |
-| Rename / renumber | Right-click a card → *Rename…* / *Change number…*; conflicting numbers swap automatically |
+| Feature | macOS | Windows |
+|---|---|---|
+| Native window (no browser) | ✅ | ✅ |
+| Numbering — never duplicated | ✅ | ✅ |
+| Usage counters | ✅ | ✅ |
+| ★ most-used marker | ✅ | ✅ |
+| Favorites pinned to top | ✅ | ✅ |
+| Scheduled random rotation | ✅ | ✅ |
+| Add wallpapers (auto crop / palette / theme pack) | ✅ | ✅ |
+| Bundled wallpapers seeded on first run | ✅ | ✅ |
+| Pencil edit (name + number) | ✅ | ✅ |
+| Delete with number recycling | ✅ | ✅ |
+| Wallpaper intensity (0–100%, 20-point steps) | ✅ | ✅ |
+| Panel blur (0–30 px, 20-point steps) | ✅ | ✅ |
+| Restore original look (no wallpaper) | ✅ | ✅ |
+| Check for updates | ✅ | ✅ |
+| Animated GIF wallpapers | ✅ | ✅ |
+| Three palettes (white / gray / black, follows system) | ✅ | — |
+| On-device AI auto-naming (Vision) | ✅ | — |
+
+> The two Windows gaps depend on macOS-only frameworks (Appearance API and Vision); everything else is at parity.
 
 ## Requirements
 
-- macOS 13+
-- [Codex Dream Skin](https://github.com/Fei-Away/Codex-Dream-Skin) installed and launched at least once
-  (engine lives in `~/.codex/codex-dream-skin-studio`)
-- Upstream's `switch-theme-macos.sh`, which this app invokes to actually apply a theme
+Both platforms require the upstream **[Codex Dream Skin](https://github.com/Fei-Away/Codex-Dream-Skin)** to be
+installed and launched once; this app only calls its engine to apply themes.
+
+| Platform | Requirement |
+|---|---|
+| macOS | macOS 13+, engine at `~/.codex/codex-dream-skin-studio` |
+| Windows | Windows 10/11 x64, engine at `%LOCALAPPDATA%\CodexDreamSkin\engine` |
 
 ## Data location
 
