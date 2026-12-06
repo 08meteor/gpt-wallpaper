@@ -119,8 +119,28 @@ jobs:
       - name: Build installer
         shell: pwsh
         run: |
-          choco install innosetup --no-progress -y
-          & "C:\Program Files (x86)\Inno Setup 6\ISCC.exe" windows-app\installer.iss
+          "=== choco ===" | Out-File installer-log.txt
+          choco install innosetup --no-progress -y *>> installer-log.txt
+          $iscc = Get-ChildItem "C:\Program Files (x86)" -Recurse -Filter ISCC.exe -ErrorAction SilentlyContinue |
+            Select-Object -First 1
+          if ($null -eq $iscc) {
+            "ISCC.exe not found" | Out-File -Append installer-log.txt
+            Get-Content installer-log.txt
+            exit 1
+          }
+          "=== ISCC: $($iscc.FullName) ===" | Out-File -Append installer-log.txt
+          & $iscc.FullName "windows-app\installer.iss" *>> installer-log.txt
+          $code = $LASTEXITCODE
+          "=== exit $code ===" | Out-File -Append installer-log.txt
+          Get-Content installer-log.txt
+          exit $code
+
+      - name: Upload installer log
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: installer-log
+          path: installer-log.txt
 
       - uses: actions/upload-artifact@v4
         with:
