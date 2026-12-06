@@ -467,6 +467,8 @@ let PALETTE_BLACK = Palette(
     pillBg: NSColor(white: 0.22, alpha: 1),
     pillText: NSColor(white: 0.95, alpha: 1))
 
+let appVersion = "1.8.0"
+
 var uiStyle: UIStyle = .system
 var PAL: Palette = PALETTE_GRAY
 var blurAmount: Double = 10
@@ -1111,7 +1113,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         statusLabel.textColor = PAL.hint
         root.addSubview(statusLabel)
 
-        scroll = NSScrollView(frame: NSRect(x: 16, y: 16, width: 968, height: 562))
+        scroll = NSScrollView(frame: NSRect(x: 16, y: 54, width: 968, height: 524))
         scroll.hasVerticalScroller = true
         scroll.drawsBackground = false
         scroll.autohidesScrollers = true
@@ -1120,8 +1122,59 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         scroll.documentView = grid
         root.addSubview(scroll)
 
+        let versionButton = PillButton(title: "检查更新（v\(appVersion)）", width: 168)
+        versionButton.frame.origin = NSPoint(x: 24, y: 14)
+        versionButton.onClick = { [weak self] in self?.checkForUpdate() }
+        root.addSubview(versionButton)
+
         window.makeKeyAndOrderFront(nil)
         NSApp.activate(ignoringOtherApps: true)
+    }
+
+    func checkForUpdate() {
+        guard let url = URL(string: "https://api.github.com/repos/08meteor/gpt-wallpaper/releases/latest") else { return }
+        var request = URLRequest(url: url)
+        request.setValue("gpt-wallpaper", forHTTPHeaderField: "User-Agent")
+        request.timeoutInterval = 12
+        statusLabel.stringValue = "正在检查更新…"
+        URLSession.shared.dataTask(with: request) { [weak self] data, _, error in
+            DispatchQueue.main.async {
+                guard let self else { return }
+                guard error == nil,
+                      let data,
+                      let obj = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+                      let tag = obj["tag_name"] as? String else {
+                    self.statusLabel.stringValue = "检查更新失败，请检查网络后重试"
+                    return
+                }
+                let latest = tag.trimmingCharacters(in: CharacterSet(charactersIn: "vV"))
+                if Self.isNewer(latest, than: appVersion) {
+                    self.statusLabel.stringValue = "发现新版本 v\(latest)"
+                    let alert = NSAlert()
+                    alert.messageText = "发现新版本 v\(latest)"
+                    alert.informativeText = "当前版本 v\(appVersion)。是否打开下载页面？"
+                    alert.addButton(withTitle: "打开下载页")
+                    alert.addButton(withTitle: "稍后")
+                    if alert.runModal() == .alertFirstButtonReturn,
+                       let page = URL(string: "https://github.com/08meteor/gpt-wallpaper/releases/latest") {
+                        NSWorkspace.shared.open(page)
+                    }
+                } else {
+                    self.statusLabel.stringValue = "已是最新版本 v\(appVersion)"
+                }
+            }
+        }.resume()
+    }
+
+    static func isNewer(_ candidate: String, than current: String) -> Bool {
+        let a = candidate.split(separator: ".").map { Int($0) ?? 0 }
+        let b = current.split(separator: ".").map { Int($0) ?? 0 }
+        for i in 0..<max(a.count, b.count) {
+            let x = i < a.count ? a[i] : 0
+            let y = i < b.count ? b[i] : 0
+            if x != y { return x > y }
+        }
+        return false
     }
 
     func addTickLabels(root: NSView, slider: NSSlider, values: [Int]) {

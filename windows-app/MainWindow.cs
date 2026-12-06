@@ -1,4 +1,6 @@
 using System.IO;
+using System.Net.Http;
+using System.Text.Json;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
@@ -10,6 +12,8 @@ namespace GptWallpaper;
 
 public sealed class MainWindow : Window
 {
+    private const string AppVersion = "1.8.0";
+
     private static readonly Color BgColor = Color.FromRgb(0xF2, 0xF3, 0xF5);
     private static readonly Color CardColor = Colors.White;
     private static readonly Color CardCurrentColor = Color.FromRgb(0xFF, 0xF2, 0xEC);
@@ -63,6 +67,7 @@ public sealed class MainWindow : Window
         var root = new Grid();
         root.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
         root.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
+        root.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
 
         root.Children.Add(BuildHeader());
 
@@ -75,6 +80,12 @@ public sealed class MainWindow : Window
         };
         Grid.SetRow(scroll, 1);
         root.Children.Add(scroll);
+
+        var footer = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(20, 4, 20, 12) };
+        var check = MakeButton($"检查更新（v{AppVersion}）", 176, (_, _) => CheckForUpdate(), accent: false);
+        footer.Children.Add(check);
+        Grid.SetRow(footer, 2);
+        root.Children.Add(footer);
 
         return root;
     }
@@ -444,6 +455,61 @@ public sealed class MainWindow : Window
     {
         Engine.ToggleFavorite(theme.Id);
         RefreshThemes();
+    }
+
+    private async void CheckForUpdate()
+    {
+        _status.Text = "正在检查更新…";
+        try
+        {
+            using var http = new HttpClient { Timeout = TimeSpan.FromSeconds(12) };
+            http.DefaultRequestHeaders.UserAgent.ParseAdd("gpt-wallpaper");
+            var json = await http.GetStringAsync("https://api.github.com/repos/08meteor/gpt-wallpaper/releases/latest");
+            using var doc = JsonDocument.Parse(json);
+            var tag = (doc.RootElement.TryGetProperty("tag_name", out var t) ? t.GetString() : null)?.TrimStart('v', 'V') ?? "";
+            if (string.IsNullOrEmpty(tag))
+            {
+                _status.Text = "检查更新失败：返回内容异常";
+                return;
+            }
+            if (IsNewer(tag, AppVersion))
+            {
+                _status.Text = $"发现新版本 v{tag}";
+                var result = MessageBox.Show(this,
+                    $"发现新版本 v{tag}（当前 v{AppVersion}）。\n\n是否打开下载页面？",
+                    "检查更新", MessageBoxButton.YesNo, MessageBoxImage.Information);
+                if (result == MessageBoxResult.Yes)
+                {
+                    System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo
+                    {
+                        FileName = "https://github.com/08meteor/gpt-wallpaper/releases/latest",
+                        UseShellExecute = true,
+                    });
+                }
+            }
+            else
+            {
+                _status.Text = $"已是最新版本 v{AppVersion}";
+            }
+        }
+        catch (Exception ex)
+        {
+            _status.Text = "检查更新失败，请检查网络后重试";
+            System.Diagnostics.Debug.WriteLine(ex);
+        }
+    }
+
+    private static bool IsNewer(string candidate, string current)
+    {
+        var a = candidate.Split('.').Select(x => int.TryParse(x, out var n) ? n : 0).ToArray();
+        var b = current.Split('.').Select(x => int.TryParse(x, out var n) ? n : 0).ToArray();
+        for (var i = 0; i < Math.Max(a.Length, b.Length); i++)
+        {
+            var x = i < a.Length ? a[i] : 0;
+            var y = i < b.Length ? b[i] : 0;
+            if (x != y) return x > y;
+        }
+        return false;
     }
 
     private void ToggleRandom()
