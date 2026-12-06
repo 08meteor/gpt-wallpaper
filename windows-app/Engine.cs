@@ -337,6 +337,35 @@ public static class Engine
         return added;
     }
 
+    // ---------- 缩略图缓存（限制常驻数量，降低内存） ----------
+    private static readonly Dictionary<string, BitmapSource> ThumbCache = new();
+    private static readonly List<string> ThumbOrder = new();
+    private const int ThumbLimit = 20;
+    private static readonly object ThumbLock = new();
+
+    public static BitmapSource CachedThumb(string id, string path)
+    {
+        lock (ThumbLock)
+        {
+            if (ThumbCache.TryGetValue(id, out var hit))
+            {
+                ThumbOrder.Remove(id);
+                ThumbOrder.Add(id);
+                return hit;
+            }
+            var bmp = LoadThumb(path);
+            ThumbCache[id] = bmp;
+            ThumbOrder.Add(id);
+            while (ThumbOrder.Count > ThumbLimit)
+            {
+                var old = ThumbOrder[0];
+                ThumbOrder.RemoveAt(0);
+                ThumbCache.Remove(old);
+            }
+            return bmp;
+        }
+    }
+
     // ---------- 图片处理 ----------
 
     public static BitmapSource LoadBitmap(string path)
@@ -349,6 +378,27 @@ public static class Engine
         bmp.EndInit();
         bmp.Freeze();
         return bmp;
+    }
+
+    /// <summary>按指定宽度解码，用于卡片缩略图（避免整张 2400px 原图进内存）。</summary>
+    public static BitmapSource LoadThumb(string path, int decodeWidth = 420)
+    {
+        try
+        {
+            var bmp = new BitmapImage();
+            bmp.BeginInit();
+            bmp.CacheOption = BitmapCacheOption.OnLoad;
+            bmp.CreateOptions = BitmapCreateOptions.IgnoreColorProfile;
+            bmp.DecodePixelWidth = decodeWidth;
+            bmp.UriSource = new Uri(path, UriKind.Absolute);
+            bmp.EndInit();
+            bmp.Freeze();
+            return bmp;
+        }
+        catch
+        {
+            return LoadBitmap(path);
+        }
     }
 
     /// <summary>宽度不足 1.45 的图片补成 16:9，两侧填充取平均色。</summary>

@@ -12,7 +12,7 @@ namespace GptWallpaper;
 
 public sealed class MainWindow : Window
 {
-    private const string AppVersion = "1.8.5";
+    private const string AppVersion = "1.9.0";
 
     private static readonly Color BgColor = Color.FromRgb(0xF2, 0xF3, 0xF5);
     private static readonly Color CardColor = Colors.White;
@@ -340,7 +340,7 @@ public sealed class MainWindow : Window
         {
             Margin = new Thickness(10, 10, 10, 6),
             CornerRadius = new CornerRadius(9),
-            Background = new ImageBrush(Engine.LoadBitmap(theme.ImagePath))
+            Background = new ImageBrush(Engine.CachedThumb(theme.Id, theme.ImagePath))
             {
                 Stretch = Stretch.UniformToFill,
             },

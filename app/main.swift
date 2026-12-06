@@ -22,6 +22,80 @@ let usagePath = (stateRoot as NSString).appendingPathComponent("usage.json")
 let switchScript = (NSHomeDirectory() as NSString)
     .appendingPathComponent(".codex/codex-dream-skin-studio/scripts/switch-theme-macos.sh")
 
+// MARK: - 缩略图缓存（降低常驻内存：不再把 2400×1350 原图整张解码进列表）
+let thumbsRoot = (stateRoot as NSString).appendingPathComponent("thumbs3")
+final class ThumbCache {
+    static let shared = ThumbCache()
+    private var store: [String: NSImage] = [:]
+    private var order: [String] = []
+    private let limit = 24
+
+    func image(key: String) -> NSImage? {
+        if let img = store[key] {
+            if let i = order.firstIndex(of: key) { order.remove(at: i); order.append(key) }
+            return img
+        }
+        return nil
+    }
+
+    func put(_ img: NSImage, key: String) {
+        store[key] = img
+        order.append(key)
+        while order.count > limit {
+            let old = order.removeFirst()
+            store.removeValue(forKey: old)
+        }
+    }
+}
+
+/// 把圆角烘进图片像素，避免每个 imageView 长期持有离屏遮罩缓冲。
+func roundedCopy(_ cg: CGImage, radius: CGFloat) -> CGImage? {
+    let w = cg.width, h = cg.height
+    guard let ctx = CGContext(data: nil, width: w, height: h, bitsPerComponent: 8,
+                             bytesPerRow: 0, space: CGColorSpaceCreateDeviceRGB(),
+                             bitmapInfo: CGImageAlphaInfo.premultipliedFirst.rawValue) else { return nil }
+    let rect = CGRect(x: 0, y: 0, width: w, height: h)
+    let path = CGPath(roundedRect: rect, cornerWidth: radius, cornerHeight: radius, transform: nil)
+    ctx.addPath(path)
+    ctx.clip()
+    ctx.draw(cg, in: rect)
+    return ctx.makeImage()
+}
+
+/// 生成（或复用）384px 缩略图，返回可显示的小图。原图只在生成时短暂解码。
+func thumbnailImage(for path: String, key: String) -> NSImage? {
+    if let hit = ThumbCache.shared.image(key: key) { return hit }
+    let fm = FileManager.default
+    let dest = (thumbsRoot as NSString).appendingPathComponent("\(key).png")
+    let srcDate = (try? fm.attributesOfItem(atPath: path)[.modificationDate] as? Date) ?? nil
+    let dstDate = (try? fm.attributesOfItem(atPath: dest)[.modificationDate] as? Date) ?? nil
+    let fresh = dstDate != nil && srcDate != nil && dstDate! >= srcDate!
+    if !fresh, let img = NSImage(contentsOfFile: dest), dstDate != nil {
+        ThumbCache.shared.put(img, key: key)
+        return img
+    }
+    let url = URL(fileURLWithPath: path)
+    let opts: [CFString: Any] = [
+        kCGImageSourceCreateThumbnailFromImageAlways: true,
+        kCGImageSourceCreateThumbnailWithTransform: true,
+        kCGImageSourceThumbnailMaxPixelSize: 384,
+        kCGImageSourceShouldCacheImmediately: false,
+    ]
+    var thumb: NSImage? = nil
+    if let src = CGImageSourceCreateWithURL(url as CFURL, nil),
+       let cg = CGImageSourceCreateThumbnailAtIndex(src, 0, opts as CFDictionary) {
+        let rounded = roundedCopy(cg, radius: 16) ?? cg
+        thumb = NSImage(cgImage: rounded, size: NSSize(width: cg.width, height: cg.height))
+        if let data = pngData(rounded) {
+            try? fm.createDirectory(atPath: thumbsRoot, withIntermediateDirectories: true)
+            try? data.write(to: URL(fileURLWithPath: dest))
+        }
+    }
+    if let thumb { ThumbCache.shared.put(thumb, key: key) }
+    else if let fallback = NSImage(contentsOfFile: path) { thumb = fallback }
+    return thumb
+}
+
 func loadUsage() -> [String: Any] {
     guard let data = FileManager.default.contents(atPath: usagePath),
           let obj = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else {
@@ -216,6 +290,14 @@ func paddedWide(_ cg: CGImage) -> CGImage {
     let sh = CGFloat(H), sw = sh * CGFloat(ratio)
     ctx.draw(cg, in: CGRect(x: (CGFloat(W) - sw) / 2, y: 0, width: sw, height: sh))
     return ctx.makeImage() ?? cg
+}
+
+func pngData(_ cg: CGImage) -> Data? {
+    let out = NSMutableData()
+    guard let dest = CGImageDestinationCreateWithData(out, "public.png" as CFString, 1, nil) else { return nil }
+    CGImageDestinationAddImage(dest, cg, nil)
+    guard CGImageDestinationFinalize(dest) else { return nil }
+    return out as Data
 }
 
 func jpegData(_ cg: CGImage, quality: Double = 0.88) -> Data? {
@@ -467,7 +549,7 @@ let PALETTE_BLACK = Palette(
     pillBg: NSColor(white: 0.22, alpha: 1),
     pillText: NSColor(white: 0.95, alpha: 1))
 
-let appVersion = "1.8.5"
+let appVersion = "1.9.0"
 
 var uiStyle: UIStyle = .system
 var PAL: Palette = PALETTE_GRAY
@@ -815,9 +897,9 @@ final class HeartView: NSView {
 }
 
 final class CardView: NSView {
-    let theme: Theme
-    let isMostUsed: Bool
-    let isCurrent: Bool
+    var theme: Theme
+    var isMostUsed: Bool
+    var isCurrent: Bool
     var onSelect: (() -> Void)?
     var onToggleHeart: (() -> Void)?
     var onRename: (() -> Void)?
@@ -827,6 +909,47 @@ final class CardView: NSView {
     private var heartView: HeartView?
     private var pencilView: PencilButton?
     private var trashView: TrashButton?
+    private var imageView: NSImageView?
+    private var badgeLabel: NSTextField?
+    private var nameLabel: NSTextField?
+    private var subLabel: NSTextField?
+
+    private var subtitleText: String {
+        var s = "用过 \(theme.count) 次"
+        if isMostUsed && theme.count > 0 { s += "  ·  ★ 常用" }
+        if theme.favorite { s += "  ·  ♥ 收藏" }
+        if isCurrent { s += "  ·  当前" }
+        return s
+    }
+
+    /// 是否已加载图片（用于可视区懒加载）
+    var hasImage: Bool { imageView?.image != nil }
+
+    func loadImageIfNeeded() {
+        guard imageView?.image == nil else { return }
+        imageView?.image = thumbnailImage(for: theme.imagePath, key: theme.id)
+    }
+
+    func unloadImage() {
+        imageView?.image = nil
+    }
+
+    /// 复用卡片：只更新内容，不重建视图
+    func update(theme: Theme, isMostUsed: Bool, isCurrent: Bool) {
+        self.theme = theme
+        self.isMostUsed = isMostUsed
+        self.isCurrent = isCurrent
+        layer?.backgroundColor = (isCurrent ? PAL.cardCurrent : PAL.card).cgColor
+        layer?.borderWidth = isCurrent ? 2 : 1
+        layer?.borderColor = (isCurrent ? PAL.borderCurrent : PAL.border).cgColor
+        if hasImage { imageView?.image = thumbnailImage(for: theme.imagePath, key: theme.id) }
+        badgeLabel?.stringValue = String(format: "#%02d", theme.number)
+        nameLabel?.stringValue = theme.name
+        subLabel?.stringValue = subtitleText
+        heartView?.filled = theme.favorite
+        heartView?.isHidden = !theme.favorite
+        heartView?.needsDisplay = true
+    }
 
     init(theme: Theme, isMostUsed: Bool, isCurrent: Bool,
          onSelect: @escaping () -> Void,
@@ -852,16 +975,13 @@ final class CardView: NSView {
         layer?.borderColor = (isCurrent ? PAL.borderCurrent : PAL.border).cgColor
 
         let iv = NSImageView(frame: NSRect(x: 10, y: 58, width: 206, height: 128))
-        iv.image = NSImage(contentsOfFile: theme.imagePath)
         iv.imageScaling = .scaleProportionallyUpOrDown
-        iv.wantsLayer = true
-        iv.layer?.cornerRadius = 8
-        iv.layer?.masksToBounds = true
         addSubview(iv)
+        imageView = iv
 
         let heart = HeartView(frame: NSRect(x: 188, y: 62, width: 26, height: 24))
         heart.filled = theme.favorite
-        heart.alphaValue = theme.favorite ? 1 : 0      // 未收藏默认隐藏，悬停才浮现
+        heart.isHidden = !theme.favorite    // 未收藏默认隐藏，悬停才浮现
         heart.onTap = { [weak self] in self?.onToggleHeart?() }
         addSubview(heart)
         heartView = heart
@@ -871,6 +991,7 @@ final class CardView: NSView {
         badge.font = NSFont.monospacedDigitSystemFont(ofSize: 13, weight: .bold)
         badge.textColor = PAL.badge
         addSubview(badge)
+        badgeLabel = badge
 
         let name = NSTextField(labelWithString: theme.name)
         name.frame = NSRect(x: 10, y: 30, width: 174, height: 20)
@@ -878,20 +999,19 @@ final class CardView: NSView {
         name.textColor = PAL.text
         name.lineBreakMode = .byTruncatingTail
         addSubview(name)
+        nameLabel = name
 
-        var sub = "用过 \(theme.count) 次"
-        if isMostUsed && theme.count > 0 { sub += "  ·  ★ 常用" }
-        if theme.favorite { sub += "  ·  ♥ 收藏" }
-        if isCurrent { sub += "  ·  当前" }
-        let subLabel = NSTextField(labelWithString: sub)
-        subLabel.frame = NSRect(x: 10, y: 10, width: 206, height: 16)
-        subLabel.font = NSFont.systemFont(ofSize: 11)
-        subLabel.textColor = PAL.sub
-        subLabel.lineBreakMode = .byTruncatingTail
-        addSubview(subLabel)
+        let subText = subtitleText
+        let sub = NSTextField(labelWithString: subText)
+        sub.frame = NSRect(x: 10, y: 10, width: 206, height: 16)
+        sub.font = NSFont.systemFont(ofSize: 11)
+        sub.textColor = PAL.sub
+        sub.lineBreakMode = .byTruncatingTail
+        addSubview(sub)
+        self.subLabel = sub
 
         let trash = TrashButton(frame: NSRect(x: 186, y: 152, width: 26, height: 26))
-        trash.alphaValue = ProcessInfo.processInfo.environment["DSH_PENCIL"] == "1" ? 1 : 0
+        trash.isHidden = ProcessInfo.processInfo.environment["DSH_PENCIL"] != "1"
         trash.toolTip = "删除这张壁纸"
         trash.onTap = { [weak self] in self?.onDelete?() }
         addSubview(trash)
@@ -918,15 +1038,15 @@ final class CardView: NSView {
     }
 
     override func mouseEntered(with event: NSEvent) {
-        if !theme.favorite { heartView?.alphaValue = 0.45 }
-        pencilView?.alphaValue = 1
-        trashView?.alphaValue = 1
+        if !theme.favorite { heartView?.isHidden = false; heartView?.alphaValue = 0.45 }
+        pencilView?.isHidden = false
+        trashView?.isHidden = false
     }
 
     override func mouseExited(with event: NSEvent) {
-        if !theme.favorite { heartView?.alphaValue = 0 }
-        pencilView?.alphaValue = 0
-        trashView?.alphaValue = 0
+        if !theme.favorite { heartView?.isHidden = true }
+        pencilView?.isHidden = true
+        trashView?.isHidden = ProcessInfo.processInfo.environment["DSH_PENCIL"] != "1"
     }
 
     override func menu(for event: NSEvent) -> NSMenu? {
@@ -1120,6 +1240,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         grid = FlippedView(frame: NSRect(x: 0, y: 0, width: 950, height: 560))
         grid.wantsLayer = true
         scroll.documentView = grid
+        scroll.contentView.postsBoundsChangedNotifications = true
+        NotificationCenter.default.addObserver(self, selector: #selector(scrollDidMove),
+                                               name: NSView.boundsDidChangeNotification,
+                                               object: scroll.contentView)
         root.addSubview(scroll)
 
         let versionButton = PillButton(title: "检查更新（v\(appVersion)）", width: 168)
@@ -1302,32 +1426,45 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             return a.number < b.number
         }
         themes = list
-        for v in grid.subviews { v.removeFromSuperview() }
         let mostUsed = list.max(by: { $0.count < $1.count })
         let mostUsedID = (mostUsed?.count ?? 0) > 0 ? mostUsed?.id : nil
         let current = currentThemeID()
         lastCurrent = current
 
         let perRow = 4, cardW = 226, cardH = 208, gap = 12, pad = 8
+        // 复用已有卡片：只更新内容与位置，避免反复销毁/重建图层
+        var existing: [String: CardView] = [:]
+        for v in grid.subviews {
+            if let c = v as? CardView { existing[c.theme.id] = c }
+        }
         var row = 0, col = 0
+        var used = Set<String>()
         for t in list {
-            let card = CardView(
-                theme: t,
-                isMostUsed: t.id == mostUsedID,
-                isCurrent: t.id == current,
-                onSelect: { [weak self] in self?.apply(t) },
-                onToggleHeart: { [weak self] in self?.toggleFavorite(t) },
-                onRename: { [weak self] in self?.editTheme(t) },
-                onRenumber: { [weak self] in self?.renumberTheme(t) },
-                onEdit: { [weak self] in self?.editTheme(t) },
-                onDelete: { [weak self] in self?.deleteTheme(t) }
-            )
+            let card: CardView
+            if let old = existing[t.id] {
+                card = old
+                card.update(theme: t, isMostUsed: t.id == mostUsedID, isCurrent: t.id == current)
+            } else {
+                card = CardView(
+                    theme: t,
+                    isMostUsed: t.id == mostUsedID,
+                    isCurrent: t.id == current,
+                    onSelect: { [weak self] in self?.apply(t) },
+                    onToggleHeart: { [weak self] in self?.toggleFavorite(t) },
+                    onRename: { [weak self] in self?.editTheme(t) },
+                    onRenumber: { [weak self] in self?.renumberTheme(t) },
+                    onEdit: { [weak self] in self?.editTheme(t) },
+                    onDelete: { [weak self] in self?.deleteTheme(t) }
+                )
+                grid.addSubview(card)
+            }
+            used.insert(t.id)
             card.frame.origin = NSPoint(x: pad + col * (cardW + gap),
                                         y: pad + row * (cardH + gap))
-            grid.addSubview(card)
             col += 1
             if col == perRow { col = 0; row += 1 }
         }
+        for (id, v) in existing where !used.contains(id) { v.removeFromSuperview() }
         let rows = max(1, (list.count + perRow - 1) / perRow)
         grid.frame = NSRect(x: 0, y: 0, width: 950,
                             height: CGFloat(pad * 2 + rows * cardH + (rows - 1) * gap))
@@ -1335,10 +1472,29 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         if let c = list.first(where: { $0.id == current }) {
             cur = "当前：#\(String(format: "%02d", c.number)) \(c.name)"
         }
+        updateVisibleImages()
         let favCount = list.filter { $0.favorite }.count
         statusLabel.stringValue = "共 \(list.count) 套壁纸"
             + (favCount > 0 ? "　·　收藏 \(favCount)" : "")
             + (cur.isEmpty ? "" : "　·　" + cur)
+    }
+
+    /// 只为当前可视区域内的卡片加载缩略图，其余释放，显著降低常驻内存
+    func updateVisibleImages() {
+        let clip = scroll.contentView.bounds
+        // 上下各预留一屏，滚动时不闪烁
+        let window = clip.insetBy(dx: 0, dy: -clip.height)
+        var cards: [CardView] = []
+        for v in grid.subviews {
+            if let c = v as? CardView { cards.append(c) }
+        }
+        for c in cards {
+            if c.frame.intersects(window) { c.loadImageIfNeeded() } else { c.unloadImage() }
+        }
+    }
+
+    @objc func scrollDidMove(_ note: Notification) {
+        updateVisibleImages()
     }
 
     // MARK: 收藏 / 改名 / 改编号
@@ -1614,7 +1770,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     func startRandomTimer() {
-        randomTimer = Timer.scheduledTimer(withTimeInterval: 20, repeats: true) { [weak self] _ in
+        randomTimer = Timer.scheduledTimer(withTimeInterval: 60, repeats: true) { [weak self] _ in
             guard let self, self.randomOn, !self.applying else { return }
             let elapsed = Date().timeIntervalSince(self.lastRandomAt)
             if elapsed >= Double(self.intervalMinutes()) * 60 {

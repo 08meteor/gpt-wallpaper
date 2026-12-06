@@ -1,5 +1,5 @@
 ﻿#define MyAppName "gpt壁纸"
-#define MyAppVersion "1.8.5"
+#define MyAppVersion "1.9.0"
 #define MyAppPublisher "08meteor"
 #define MyAppExeName "gpt-wallpaper.exe"
 
