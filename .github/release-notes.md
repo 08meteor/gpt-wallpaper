@@ -26,6 +26,7 @@ macOS 原生壁纸管理器，用来给 Codex Dream Skin 换壁纸。
 - 自包含单文件，目标机不需要预装 .NET
 - 需要先安装官方 Windows 版 Codex Dream Skin（数据目录 `%LOCALAPPDATA%\CodexDreamSkin`）
 - 已实现：列表 / 编号 / 收藏 / 切换 / 添加 / 改名改编号 / 删除 / 随机更换
+- 首次启动自动导入内置的 9 张壁纸（与 macOS 版一致）
 - 暂缺：AI 取名、面板模糊、壁纸强度（依赖 macOS 特性）
 
 首版没有条件做完整实机测试，遇到问题欢迎反馈。

@@ -27,6 +27,7 @@ public sealed class UsageData
     public Dictionary<string, int> Counts { get; set; } = new();
     public List<string> Favorites { get; set; } = new();
     public RandomSettings Random { get; set; } = new();
+    public bool BundledSeed { get; set; }
 }
 
 /// <summary>%LOCALAPPDATA%\CodexDreamSkin 下的路径集合（与上游 Windows 引擎一致）。</summary>

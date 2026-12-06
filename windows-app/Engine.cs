@@ -239,6 +239,59 @@ public static class Engine
         UsageStore.Save(usage);
     }
 
+    /// <summary>首次启动导入内置的 9 张壁纸（按名称去重）。</summary>
+    public static int SeedBundledWallpapers()
+    {
+        var usage = UsageStore.Load();
+        if (usage.BundledSeed) return 0;
+
+        var bundled = new (string Resource, string Name)[]
+        {
+            ("wp01.jpg", "白龙娘 · 极光霜原"),
+            ("wp02.jpg", "白龙娘 · 碧海晴岚"),
+            ("wp06.jpg", "绯焰 · 锁链蔷薇"),
+            ("wp07.jpg", "GPT娘 · 白龙月夜"),
+            ("wp11.jpg", "白龙娘 · 月悬霓城"),
+            ("wp12.jpg", "白龙娘 · 霓樱夜雨"),
+            ("wp14.jpg", "白龙娘 · 樱岸春昼"),
+            ("wp15.jpg", "白龙娘 · 星屑长夜"),
+            ("wp19.jpg", "白龙娘 · 深夜自拍"),
+        };
+
+        var existing = DiscoverThemes().Select(t => t.Name).ToHashSet(StringComparer.Ordinal);
+        var assembly = System.Reflection.Assembly.GetExecutingAssembly();
+        var added = 0;
+
+        foreach (var (resource, name) in bundled)
+        {
+            if (existing.Contains(name)) continue;
+            var tmp = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N") + ".jpg");
+            try
+            {
+                using (var stream = assembly.GetManifestResourceStream(resource))
+                {
+                    if (stream == null) continue;
+                    using var file = File.Create(tmp);
+                    stream.CopyTo(file);
+                }
+                if (ImportWallpaper(tmp, name) != null) added++;
+            }
+            catch (Exception ex)
+            {
+                Debug.WriteLine(ex);
+            }
+            finally
+            {
+                try { if (File.Exists(tmp)) File.Delete(tmp); } catch { }
+            }
+        }
+
+        usage = UsageStore.Load();
+        usage.BundledSeed = true;
+        UsageStore.Save(usage);
+        return added;
+    }
+
     // ---------- 图片处理 ----------
 
     public static BitmapSource LoadBitmap(string path)

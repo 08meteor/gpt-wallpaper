@@ -49,9 +49,11 @@ public sealed class MainWindow : Window
         WindowStartupLocation = WindowStartupLocation.CenterScreen;
 
         _usage = UsageStore.Load();
+        var seeded = Engine.SeedBundledWallpapers();
         Content = BuildLayout();
         RefreshThemes();
         _ready = true;
+        if (seeded > 0) _status.Text = $"已导入 {seeded} 张内置壁纸";
         _timer.Tick += (_, _) => RandomTick();
         _timer.Start();
     }

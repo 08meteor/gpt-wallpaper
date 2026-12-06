@@ -12,4 +12,16 @@
     <SatelliteResourceLanguages>zh-Hans;en</SatelliteResourceLanguages>
   </PropertyGroup>
 
+  <ItemGroup>
+    <EmbeddedResource Include="..\wallpapers\01-aurora-frost.jpg" LogicalName="wp01.jpg" />
+    <EmbeddedResource Include="..\wallpapers\02-azure-shore.jpg" LogicalName="wp02.jpg" />
+    <EmbeddedResource Include="..\wallpapers\06-ember-rose.jpg" LogicalName="wp06.jpg" />
+    <EmbeddedResource Include="..\wallpapers\07-gpt-musume.jpg" LogicalName="wp07.jpg" />
+    <EmbeddedResource Include="..\wallpapers\11-moonlit-neon.jpg" LogicalName="wp11.jpg" />
+    <EmbeddedResource Include="..\wallpapers\12-neon-sakura.jpg" LogicalName="wp12.jpg" />
+    <EmbeddedResource Include="..\wallpapers\14-spring-blossom.jpg" LogicalName="wp14.jpg" />
+    <EmbeddedResource Include="..\wallpapers\15-stardust-night.jpg" LogicalName="wp15.jpg" />
+    <EmbeddedResource Include="..\wallpapers\19-late-night-selfie.jpg" LogicalName="wp19.jpg" />
+  </ItemGroup>
+
 </Project>

@@ -58,7 +58,7 @@
 
 - 下载 Release 里的 `gpt-wallpaper-windows.zip`，解压后运行 `gpt-wallpaper.exe`（自包含，无需安装 .NET）
 - 需要先安装官方 Windows 版 Codex Dream Skin，数据目录为 `%LOCALAPPDATA%\CodexDreamSkin`
-- 已实现：壁纸列表、编号、收藏、切换、添加、改名改编号、删除、随机更换
+- 已实现：壁纸列表、编号、收藏、切换、添加、改名改编号、删除、随机更换；首次启动自动导入内置的 9 张壁纸
 - 暂未实现：本地 AI 取名、面板模糊、壁纸强度（依赖 macOS 的 Vision / 主题偏好补丁）
 
 > Windows 版目前是**首版**，作者手上没有 Windows 环境做完整实测，遇到问题请提 Issue。
