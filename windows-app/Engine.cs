@@ -112,6 +112,51 @@ public static class Engine
         }
     }
 
+    /// <summary>恢复官方原貌（不再使用任何壁纸）。</summary>
+    public static bool RestoreOriginal(out string message)
+    {
+        var script = Path.Combine(Paths.EngineRoot, "scripts", "restore-dream-skin.ps1");
+        if (!File.Exists(script))
+        {
+            message = "未找到恢复脚本，请确认 Codex Dream Skin 已安装。";
+            return false;
+        }
+        var psi = new ProcessStartInfo
+        {
+            FileName = "powershell.exe",
+            WorkingDirectory = Paths.EngineRoot,
+            UseShellExecute = false,
+            CreateNoWindow = true,
+            RedirectStandardOutput = true,
+            RedirectStandardError = true,
+        };
+        foreach (var arg in new[] { "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", script })
+            psi.ArgumentList.Add(arg);
+        try
+        {
+            using var proc = Process.Start(psi);
+            if (proc == null)
+            {
+                message = "无法启动 PowerShell。";
+                return false;
+            }
+            proc.WaitForExit();
+            if (proc.ExitCode == 0)
+            {
+                message = "已恢复默认外观（不再使用壁纸）";
+                return true;
+            }
+            var err = proc.StandardError.ReadToEnd();
+            message = string.IsNullOrWhiteSpace(err) ? $"恢复失败（exit {proc.ExitCode}）" : err.Trim().Split('\n')[0];
+            return false;
+        }
+        catch (Exception ex)
+        {
+            message = ex.Message;
+            return false;
+        }
+    }
+
     /// <summary>导入一张图片作为主题，返回新主题 id。</summary>
     public static string? ImportWallpaper(string sourcePath, string? forcedName)
     {

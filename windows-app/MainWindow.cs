@@ -12,7 +12,7 @@ namespace GptWallpaper;
 
 public sealed class MainWindow : Window
 {
-    private const string AppVersion = "1.8.2";
+    private const string AppVersion = "1.8.3";
 
     private static readonly Color BgColor = Color.FromRgb(0xF2, 0xF3, 0xF5);
     private static readonly Color CardColor = Colors.White;
@@ -122,7 +122,11 @@ public sealed class MainWindow : Window
 
         var buttons = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 6, 0, 0) };
         var check = MakeButton($"检查更新（v{AppVersion}）", 176, (_, _) => CheckForUpdate(), accent: false);
+        check.Margin = new Thickness(0, 0, 8, 0);
         buttons.Children.Add(check);
+
+        var restore = MakeButton("不使用壁纸", 108, (_, _) => RestoreOriginal(), accent: false);
+        buttons.Children.Add(restore);
 
         footer.Children.Add(sliders);
         footer.Children.Add(buttons);
@@ -546,6 +550,17 @@ public sealed class MainWindow : Window
     private void ToggleFavorite(ThemeItem theme)
     {
         Engine.ToggleFavorite(theme.Id);
+        RefreshThemes();
+    }
+
+    private async void RestoreOriginal()
+    {
+        if (_applying) return;
+        _applying = true;
+        _status.Text = "正在恢复默认外观…";
+        var result = await Task.Run(() => Engine.RestoreOriginal(out var message) ? (ok: true, message) : (ok: false, message));
+        _applying = false;
+        _status.Text = result.message;
         RefreshThemes();
     }
 

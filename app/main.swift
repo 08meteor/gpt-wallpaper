@@ -467,7 +467,7 @@ let PALETTE_BLACK = Palette(
     pillBg: NSColor(white: 0.22, alpha: 1),
     pillText: NSColor(white: 0.95, alpha: 1))
 
-let appVersion = "1.8.0"
+let appVersion = "1.8.3"
 
 var uiStyle: UIStyle = .system
 var PAL: Palette = PALETTE_GRAY
@@ -1127,8 +1127,43 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         versionButton.onClick = { [weak self] in self?.checkForUpdate() }
         root.addSubview(versionButton)
 
+        let restoreButton = PillButton(title: "不使用壁纸", width: 108)
+        restoreButton.frame.origin = NSPoint(x: 202, y: 14)
+        restoreButton.onClick = { [weak self] in self?.restoreOriginal() }
+        root.addSubview(restoreButton)
+
         window.makeKeyAndOrderFront(nil)
         NSApp.activate(ignoringOtherApps: true)
+    }
+
+    func restoreOriginal() {
+        let script = (NSHomeDirectory() as NSString)
+            .appendingPathComponent(".codex/codex-dream-skin-studio/scripts/restore-dream-skin-macos.sh")
+        guard FileManager.default.fileExists(atPath: script) else {
+            statusLabel.stringValue = "未找到恢复脚本，请确认 Dream Skin 已安装"
+            return
+        }
+        statusLabel.stringValue = "正在恢复默认外观…"
+        DispatchQueue.global().async { [weak self] in
+            let proc = Process()
+            proc.executableURL = URL(fileURLWithPath: "/bin/bash")
+            proc.arguments = [script]
+            proc.standardOutput = FileHandle.nullDevice
+            proc.standardError = FileHandle.nullDevice
+            var ok = false
+            do {
+                try proc.run()
+                proc.waitUntilExit()
+                ok = proc.terminationStatus == 0
+            } catch {
+                ok = false
+            }
+            DispatchQueue.main.async {
+                guard let self else { return }
+                self.statusLabel.stringValue = ok ? "已恢复默认外观（不再使用壁纸）" : "恢复失败，请稍后重试"
+                self.reloadGrid()
+            }
+        }
     }
 
     func checkForUpdate() {
