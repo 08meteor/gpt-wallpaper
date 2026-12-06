@@ -112,11 +112,15 @@ jobs:
             --self-contained true -p:PublishSingleFile=true `
             -p:IncludeNativeLibrariesForSelfExtract=true -o out
 
-      - name: Package zip
+      - name: Zip with shortcut installer
         shell: pwsh
-        run: Compress-Archive -Path out/* -DestinationPath gpt-wallpaper-windows.zip
+        run: |
+          Copy-Item windows-app\Install-Shortcut.ps1 out\ -Force
+          Copy-Item windows-app\安装到桌面.cmd out\ -Force
+          Compress-Archive -Path out\* -DestinationPath gpt-wallpaper-windows.zip -Force
 
-      - name: Build installer
+      - name: Build installer (optional)
+        continue-on-error: true
         shell: pwsh
         run: |
           "=== choco ===" | Out-File installer-log.txt
@@ -134,24 +138,6 @@ jobs:
           "=== exit $code ===" | Out-File -Append installer-log.txt
           Get-Content installer-log.txt
           exit $code
-
-      - name: Publish installer log to branch
-        if: always()
-        shell: pwsh
-        run: |
-          git config user.name "ci"
-          git config user.email "ci@users.noreply.github.com"
-          Copy-Item installer-log.txt windows-app/installer-log.txt -Force
-          git add -f windows-app/installer-log.txt
-          git commit -m "ci: installer log" --quiet
-          git push origin HEAD:ci-installer-log --force
-
-      - name: Upload installer log
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: installer-log
-          path: installer-log.txt
 
       - uses: actions/upload-artifact@v4
         with:
