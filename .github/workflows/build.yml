@@ -93,3 +93,44 @@ jobs:
             } else {
               core.info('release body already up to date');
             }
+
+  # Windows 版：C# WPF，只能跑在 windows runner 上
+  windows:
+    name: Build Windows app
+    if: github.event_name != 'pull_request'
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '8.0.x'
+
+      - name: Publish exe
+        run: |
+          dotnet publish windows-app/GptWallpaper.Win.csproj -c Release -r win-x64 `
+            --self-contained true -p:PublishSingleFile=true `
+            -p:IncludeNativeLibrariesForSelfExtract=true -o out
+
+      - name: Package zip
+        shell: pwsh
+        run: Compress-Archive -Path out/* -DestinationPath gpt-wallpaper-windows.zip
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: gpt-wallpaper-windows
+          path: gpt-wallpaper-windows.zip
+
+  release-windows:
+    name: Attach Windows build
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: windows
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: gpt-wallpaper-windows
+
+      - uses: softprops/action-gh-release@v2
+        with:
+          files: gpt-wallpaper-windows.zip
