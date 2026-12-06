@@ -116,7 +116,7 @@ jobs:
         shell: pwsh
         run: |
           Copy-Item windows-app\Install-Shortcut.ps1 out\ -Force
-          Copy-Item windows-app\安装到桌面.cmd out\ -Force
+          Copy-Item windows-app\INSTALL.cmd out\ -Force
           Compress-Archive -Path out\* -DestinationPath gpt-wallpaper-windows.zip -Force
 
       - name: Build installer (optional)
