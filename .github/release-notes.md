@@ -20,6 +20,16 @@ macOS 原生壁纸管理器，用来给 Codex Dream Skin 换壁纸。
 - **GIF 动图**：支持导入动图壁纸（超过约 1.4 MB 会自动压帧/缩放），动图在 ChatGPT 背景里真的会动
 - **内置 9 张初始壁纸**：首次启动自动导入，装好即用
 
+## Windows 版（首版）
+
+- 下载 `gpt-wallpaper-windows.zip`，解压后运行 `gpt-wallpaper.exe`
+- 自包含单文件，目标机不需要预装 .NET
+- 需要先安装官方 Windows 版 Codex Dream Skin（数据目录 `%LOCALAPPDATA%\CodexDreamSkin`）
+- 已实现：列表 / 编号 / 收藏 / 切换 / 添加 / 改名改编号 / 删除 / 随机更换
+- 暂缺：AI 取名、面板模糊、壁纸强度（依赖 macOS 特性）
+
+首版没有条件做完整实机测试，遇到问题欢迎反馈。
+
 ## 安装
 
 1. 下载 `gpt-wallpaper-macos.zip`

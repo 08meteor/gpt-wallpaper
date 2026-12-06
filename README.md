@@ -52,6 +52,17 @@
 解压得到 `gpt壁纸.app`。这是 CI 自动构建的 ad-hoc 签名版本，首次打开若被 Gatekeeper 拦截，
 右键点 App → **打开**，或在「系统设置 → 隐私与安全性」里点「仍要打开」。
 
+## Windows 版
+
+同一套数据模型的 C# WPF 版本，源码在 [`windows-app/`](windows-app/)，由 CI 在 `windows-latest` 上构建。
+
+- 下载 Release 里的 `gpt-wallpaper-windows.zip`，解压后运行 `gpt-wallpaper.exe`（自包含，无需安装 .NET）
+- 需要先安装官方 Windows 版 Codex Dream Skin，数据目录为 `%LOCALAPPDATA%\CodexDreamSkin`
+- 已实现：壁纸列表、编号、收藏、切换、添加、改名改编号、删除、随机更换
+- 暂未实现：本地 AI 取名、面板模糊、壁纸强度（依赖 macOS 的 Vision / 主题偏好补丁）
+
+> Windows 版目前是**首版**，作者手上没有 Windows 环境做完整实测，遇到问题请提 Issue。
+
 ## 功能
 
 | 功能 | 说明 |
