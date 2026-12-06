@@ -19,13 +19,9 @@ SetupIconFile=app.ico
 Compression=lzma2
 SolidCompression=yes
 WizardStyle=modern
-ArchitecturesAllowed=x64compatible
+ArchitecturesAllowed=x64
 ArchitecturesInstallIn64BitMode=x64compatible
 UninstallDisplayIcon={app}\{#MyAppExeName}
-
-[Languages]
-Name: "chinesesimplified"; MessagesFile: "compiler:Languages\ChineseSimplified.isl"
-Name: "english"; MessagesFile: "compiler:Default.isl"
 
 [Files]
 Source: "out\{#MyAppExeName}"; DestDir: "{app}"; Flags: ignoreversion
