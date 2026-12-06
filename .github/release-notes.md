@@ -22,12 +22,13 @@ macOS 原生壁纸管理器，用来给 Codex Dream Skin 换壁纸。
 
 ## Windows 版（首版）
 
-- 下载 `gpt-wallpaper-windows.zip`，解压后运行 `gpt-wallpaper.exe`
+- 安装包：下载 `gpt-wallpaper-setup.exe` 双击安装，自动创建**桌面快捷方式**与开始菜单项（带应用图标）
+- 免安装：下载 `gpt-wallpaper-windows.zip`，解压后双击 `安装到桌面.cmd` 也能创建桌面图标
 - 自包含单文件，目标机不需要预装 .NET
 - 需要先安装官方 Windows 版 Codex Dream Skin（数据目录 `%LOCALAPPDATA%\CodexDreamSkin`）
-- 已实现：列表 / 编号 / 收藏 / 切换 / 添加 / 改名改编号 / 删除 / 随机更换
+- 已实现：列表 / 编号 / 收藏 / 切换 / 添加 / 改名改编号 / 删除 / 随机更换 / 壁纸强度 / 面板模糊
 - 首次启动自动导入内置的 9 张壁纸（与 macOS 版一致）
-- 暂缺：AI 取名、面板模糊、壁纸强度（依赖 macOS 特性）
+- 暂缺：AI 取名（依赖 macOS Vision）
 
 首版没有条件做完整实机测试，遇到问题欢迎反馈。
 

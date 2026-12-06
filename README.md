@@ -56,10 +56,11 @@
 
 同一套数据模型的 C# WPF 版本，源码在 [`windows-app/`](windows-app/)，由 CI 在 `windows-latest` 上构建。
 
-- 下载 Release 里的 `gpt-wallpaper-windows.zip`，解压后运行 `gpt-wallpaper.exe`（自包含，无需安装 .NET）
+- 安装包 `gpt-wallpaper-setup.exe`：双击安装，自动创建桌面快捷方式（带图标）与开始菜单项
+- 免安装 `gpt-wallpaper-windows.zip`：解压后运行 `gpt-wallpaper.exe`，或双击 `安装到桌面.cmd` 创建快捷方式
 - 需要先安装官方 Windows 版 Codex Dream Skin，数据目录为 `%LOCALAPPDATA%\CodexDreamSkin`
-- 已实现：壁纸列表、编号、收藏、切换、添加、改名改编号、删除、随机更换；首次启动自动导入内置的 9 张壁纸
-- 暂未实现：本地 AI 取名、面板模糊、壁纸强度（依赖 macOS 的 Vision / 主题偏好补丁）
+- 已实现：壁纸列表、编号、收藏、切换、添加、改名改编号、删除、随机更换、壁纸强度、面板模糊；首次启动自动导入内置的 9 张壁纸
+- 暂未实现：本地 AI 取名（依赖 macOS 的 Vision）
 
 > Windows 版目前是**首版**，作者手上没有 Windows 环境做完整实测，遇到问题请提 Issue。
 
