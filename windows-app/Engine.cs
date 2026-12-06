@@ -340,7 +340,7 @@ public static class Engine
     // ---------- 缩略图缓存（限制常驻数量，降低内存） ----------
     private static readonly Dictionary<string, BitmapSource> ThumbCache = new();
     private static readonly List<string> ThumbOrder = new();
-    private const int ThumbLimit = 20;
+    private const int ThumbLimit = 16;
     private static readonly object ThumbLock = new();
 
     public static BitmapSource CachedThumb(string id, string path)

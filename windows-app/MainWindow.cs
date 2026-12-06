@@ -12,7 +12,7 @@ namespace GptWallpaper;
 
 public sealed class MainWindow : Window
 {
-    private const string AppVersion = "1.9.1";
+    private const string AppVersion = "1.9.2";
 
     private static readonly Color BgColor = Color.FromRgb(0xF2, 0xF3, 0xF5);
     private static readonly Color CardColor = Colors.White;
@@ -24,6 +24,12 @@ public sealed class MainWindow : Window
     private static readonly Color RedColor = Color.FromRgb(0xF0, 0x45, 0x48);
 
     private readonly WrapPanel _grid = new() { Margin = new Thickness(8) };
+    // 卡片虚拟化：槽位常驻（轻量 Border），卡片内容只在可视时构建
+    private readonly List<Border> _slots = new();
+    private ScrollViewer? _scroll;
+    private string? _mostUsedId;
+    private string? _currentId;
+    private bool _mounting;
     private readonly TextBlock _status = new()
     {
         Foreground = new SolidColorBrush(SubColor),
@@ -84,6 +90,10 @@ public sealed class MainWindow : Window
         };
         Grid.SetRow(scroll, 1);
         root.Children.Add(scroll);
+        _scroll = scroll;
+        scroll.ScrollChanged += (_, _) => UpdateVisibleCards();
+        scroll.SizeChanged += (_, _) => UpdateVisibleCards();
+        scroll.Loaded += (_, _) => UpdateVisibleCards();
 
         var footer = new StackPanel { Margin = new Thickness(20, 2, 20, 12) };
 
@@ -285,13 +295,27 @@ public sealed class MainWindow : Window
             .ThenBy(t => t.Number)
             .ToList();
 
-        _grid.Children.Clear();
         var mostUsed = _themes.OrderByDescending(t => t.Count).FirstOrDefault();
         var mostUsedId = mostUsed is { Count: > 0 } ? mostUsed.Id : null;
         var currentId = ReadActiveThemeId();
+        _mostUsedId = mostUsedId;
+        _currentId = currentId;
 
+        // 重建槽位：每个槽位固定尺寸，保证 WrapPanel 排版稳定
+        _grid.Children.Clear();
+        _slots.Clear();
         foreach (var theme in _themes)
-            _grid.Children.Add(BuildCard(theme, theme.Id == mostUsedId, theme.Id == currentId));
+        {
+            var slot = new Border
+            {
+                Width = 260,
+                Height = 232,
+                Tag = theme,
+            };
+            _slots.Add(slot);
+            _grid.Children.Add(slot);
+        }
+        Dispatcher.BeginInvoke(DispatcherPriority.Loaded, new Action(UpdateVisibleCards));
 
         var current = _themes.FirstOrDefault(t => t.Id == currentId);
         var currentText = current == null ? "" : $"　·　当前：#{current.Number:00} {current.Name}";
@@ -301,6 +325,45 @@ public sealed class MainWindow : Window
         {
             var idx = Array.IndexOf(new[] { 5, 10, 30, 60, 120 }, _usage.Random.IntervalMinutes);
             _intervalBox.SelectedIndex = idx >= 0 ? idx : 2;
+        }
+    }
+
+    /// <summary>只为可视区域构建卡片内容；离屏槽位清空，图片与文字随之释放。</summary>
+    private void UpdateVisibleCards()
+    {
+        if (_scroll == null || _slots.Count == 0 || _mounting) return;
+        _mounting = true;
+        try
+        {
+            var top = _scroll.VerticalOffset - 120;
+            var bottom = _scroll.VerticalOffset + _scroll.ViewportHeight + 120;
+            foreach (var slot in _slots)
+            {
+                if (slot.Tag is not ThemeItem theme) continue;
+                double y;
+                try
+                {
+                    y = slot.TransformToAncestor(_grid).Transform(new Point(0, 0)).Y;
+                }
+                catch
+                {
+                    continue;
+                }
+                var visible = y + slot.ActualHeight >= top && y <= bottom;
+                if (visible)
+                {
+                    if (slot.Child == null)
+                        slot.Child = BuildCard(theme, theme.Id == _mostUsedId, theme.Id == _currentId);
+                }
+                else if (slot.Child != null)
+                {
+                    slot.Child = null;
+                }
+            }
+        }
+        finally
+        {
+            _mounting = false;
         }
     }
 

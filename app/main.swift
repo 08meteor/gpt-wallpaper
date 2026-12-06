@@ -549,7 +549,7 @@ let PALETTE_BLACK = Palette(
     pillBg: NSColor(white: 0.22, alpha: 1),
     pillText: NSColor(white: 0.95, alpha: 1))
 
-let appVersion = "1.9.1"
+let appVersion = "1.9.2"
 
 var uiStyle: UIStyle = .system
 var PAL: Palette = PALETTE_GRAY
