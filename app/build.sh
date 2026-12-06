@@ -7,7 +7,7 @@ APP_NAME="gpt壁纸"
 OUT="${OUT_DIR:-$HOME/Desktop}/${APP_NAME}.app"
 
 echo "==> 编译"
-swiftc -O main.swift -o DreamSkinManager
+swiftc -O main.swift -framework AVFoundation -o DreamSkinManager
 
 echo "==> 生成图标"
 if [ -f icon-1024.png ]; then
@@ -36,8 +36,8 @@ cat > "$OUT/Contents/Info.plist" <<'PLIST'
   <key>CFBundleName</key><string>gpt壁纸</string>
   <key>CFBundleDisplayName</key><string>gpt壁纸</string>
   <key>CFBundlePackageType</key><string>APPL</string>
-  <key>CFBundleShortVersionString</key><string>1.9.2</string>
-  <key>CFBundleVersion</key><string>192</string>
+  <key>CFBundleShortVersionString</key><string>1.9.3</string>
+  <key>CFBundleVersion</key><string>193</string>
   <key>CFBundleIconFile</key><string>AppIcon</string>
   <key>LSMinimumSystemVersion</key><string>13.0</string>
   <key>NSHighResolutionCapable</key><true/>

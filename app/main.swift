@@ -1,4 +1,5 @@
 import AppKit
+import AVFoundation
 import Foundation
 import ImageIO
 import UniformTypeIdentifiers
@@ -370,11 +371,104 @@ func fitGIF(_ data: Data) -> Data? {
     return nil
 }
 
+// MARK: - 视频转动态壁纸
+//
+// ChatGPT 渲染层给壁纸用的 CSS 自定义属性有硬上限：base64 后超过约 2MB 会被静默丢弃
+// （实测 2048KB 成功、2050KB 起读回为空），所以 GIF 原文件必须控制在 1.4MB 以内。
+// 采用「正放 + 倒放」拼接，接缝天然无缝，且不用寻找视频里的匹配帧。
+
+let VIDEO_CLIP_SECONDS = 3.0
+let VIDEO_FPS = 6.0
+
+/// 从视频中截取一段，正放后倒放拼接成无缝循环 GIF。
+func videoToGIF(_ url: URL) -> (data: Data, cover: CGImage)? {
+    let asset = AVURLAsset(url: url, options: [AVURLAssetPreferPreciseDurationAndTimingKey: true])
+    let duration = CMTimeGetSeconds(asset.duration)
+    guard duration.isFinite, duration > 0.5 else { return nil }
+
+    // 跳过片头，从 10% 处开始取，避免黑场和字幕
+    let clip = min(VIDEO_CLIP_SECONDS, max(1.0, duration * 0.25))
+    let start = min(duration * 0.10, max(0, duration - clip - 0.1))
+
+    let generator = AVAssetImageGenerator(asset: asset)
+    generator.appliesPreferredTrackTransform = true
+    generator.requestedTimeToleranceBefore = .zero
+    generator.requestedTimeToleranceAfter = .zero
+    generator.maximumSize = CGSize(width: 720, height: 720)
+
+    let frameCount = max(4, Int(clip * VIDEO_FPS))
+    var frames: [CGImage] = []
+    frames.reserveCapacity(frameCount)
+    for i in 0..<frameCount {
+        let t = CMTime(seconds: start + Double(i) / VIDEO_FPS, preferredTimescale: 600)
+        if let cg = try? generator.copyCGImage(at: t, actualTime: nil) { frames.append(cg) }
+    }
+    guard frames.count >= 4 else { return nil }
+
+    // 正放 + 倒放（去掉首尾重复帧），循环回到起点时画面完全一致
+    var loop = frames
+    loop.append(contentsOf: Array(frames.dropFirst().dropLast().reversed()))
+    guard let cover = frames.first else { return nil }
+
+    let delay = 1.0 / VIDEO_FPS
+    // 从大往小试，挑第一个能塞进预算的尺寸
+    for maxWidth in [720, 640, 560, 480, 420, 380] {
+        guard let data = encodeGIF(loop, maxWidth: CGFloat(maxWidth), delay: delay) else { continue }
+        if data.count <= GIF_BASE64_BUDGET { return (data, cover) }
+    }
+    return nil
+}
+
+/// 把连续帧编码成循环 GIF，超过 maxWidth 时等比缩小。
+func encodeGIF(_ frames: [CGImage], maxWidth: CGFloat, delay: Double) -> Data? {
+    let out = NSMutableData()
+    guard let dest = CGImageDestinationCreateWithData(out, "com.compuserve.gif" as CFString,
+                                                     frames.count, nil) else { return nil }
+    CGImageDestinationSetProperties(dest, [
+        kCGImagePropertyGIFDictionary: [kCGImagePropertyGIFLoopCount: 0]
+    ] as CFDictionary)
+    let props: [CFString: Any] = [
+        kCGImagePropertyGIFDictionary: [
+            kCGImagePropertyGIFDelayTime: delay,
+            kCGImagePropertyGIFUnclampedDelayTime: delay
+        ]
+    ]
+    for frame in frames {
+        var image = frame
+        if CGFloat(frame.width) > maxWidth {
+            let ratio = maxWidth / CGFloat(frame.width)
+            let w = Int(maxWidth), h = max(1, Int(CGFloat(frame.height) * ratio))
+            if let ctx = CGContext(data: nil, width: w, height: h, bitsPerComponent: 8, bytesPerRow: 0,
+                                   space: CGColorSpaceCreateDeviceRGB(),
+                                   bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) {
+                ctx.interpolationQuality = .high
+                ctx.draw(frame, in: CGRect(x: 0, y: 0, width: w, height: h))
+                image = ctx.makeImage() ?? frame
+            }
+        }
+        CGImageDestinationAddImage(dest, image, props as CFDictionary)
+    }
+    guard CGImageDestinationFinalize(dest) else { return nil }
+    return out as Data
+}
+
+/// 是否是需要抽帧转换的视频文件
+func isVideoFile(_ url: URL) -> Bool {
+    ["mp4", "mov", "m4v", "avi", "mkv", "webm"].contains(url.pathExtension.lowercased())
+}
+
 func makeTheme(from url: URL, index: Int, forcedID: String? = nil, forcedName: String? = nil) -> String? {
     let isGIF = url.pathExtension.lowercased() == "gif" && isAnimatedGIF(url)
     var gifData: Data? = nil
     var cg: CGImage!
-    if isGIF {
+    if isVideoFile(url) {
+        guard let made = videoToGIF(url) else {
+            NSLog("[gpt壁纸] 视频无法转成动态壁纸（可能过长或格式不支持）: %@", url.lastPathComponent)
+            return nil
+        }
+        gifData = made.data
+        cg = paddedWide(made.cover)
+    } else if isGIF {
         guard let raw = try? Data(contentsOf: url) else { return nil }
         guard let fitted = fitGIF(raw) else {
             NSLog("[gpt壁纸] GIF 过大，压缩后仍超出限制: %@", url.lastPathComponent)
@@ -549,7 +643,7 @@ let PALETTE_BLACK = Palette(
     pillBg: NSColor(white: 0.22, alpha: 1),
     pillText: NSColor(white: 0.95, alpha: 1))
 
-let appVersion = "1.9.2"
+let appVersion = "1.9.3"
 
 var uiStyle: UIStyle = .system
 var PAL: Palette = PALETTE_GRAY
@@ -1737,11 +1831,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     @objc func addWallpapers() {
         let panel = NSOpenPanel()
         panel.title = "选择要添加的壁纸"
-        panel.message = "可以一次选多张图片，会自动生成配套配色并加入图库"
+        panel.message = "可以一次选多张图片或视频；视频会自动截取 3 秒做成循环动图"
         panel.allowsMultipleSelection = true
         panel.canChooseDirectories = false
         panel.canChooseFiles = true
-        panel.allowedContentTypes = [.png, .jpeg, .webP, .heic, .tiff, .gif, .bmp]
+        panel.allowedContentTypes = [.png, .jpeg, .webP, .heic, .tiff, .gif, .bmp, .movie, .mpeg4Movie, .quickTimeMovie]
         panel.begin { [weak self] resp in
             guard let self, resp == .OK else { return }
             var added = 0
