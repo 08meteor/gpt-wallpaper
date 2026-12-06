@@ -135,6 +135,17 @@ jobs:
           Get-Content installer-log.txt
           exit $code
 
+      - name: Publish installer log to branch
+        if: always()
+        shell: pwsh
+        run: |
+          git config user.name "ci"
+          git config user.email "ci@users.noreply.github.com"
+          Copy-Item installer-log.txt windows-app/installer-log.txt -Force
+          git add -f windows-app/installer-log.txt
+          git commit -m "ci: installer log" --quiet
+          git push origin HEAD:ci-installer-log --force
+
       - name: Upload installer log
         if: always()
         uses: actions/upload-artifact@v4
