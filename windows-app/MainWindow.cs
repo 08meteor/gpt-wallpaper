@@ -12,7 +12,7 @@ namespace GptWallpaper;
 
 public sealed class MainWindow : Window
 {
-    private const string AppVersion = "1.8.0";
+    private const string AppVersion = "1.8.1";
 
     private static readonly Color BgColor = Color.FromRgb(0xF2, 0xF3, 0xF5);
     private static readonly Color CardColor = Colors.White;
@@ -33,6 +33,10 @@ public sealed class MainWindow : Window
     };
 
     private Button _randomButton = null!;
+    private Slider _intensitySlider = null!;
+    private Slider _blurSlider = null!;
+    private TextBlock _intensityLabel = null!;
+    private TextBlock _blurLabel = null!;
     private ComboBox _intervalBox = null!;
     private readonly DispatcherTimer _timer = new() { Interval = TimeSpan.FromSeconds(20) };
 
@@ -81,9 +85,47 @@ public sealed class MainWindow : Window
         Grid.SetRow(scroll, 1);
         root.Children.Add(scroll);
 
-        var footer = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(20, 4, 20, 12) };
+        var footer = new StackPanel { Margin = new Thickness(20, 2, 20, 12) };
+
+        var sliders = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
+        sliders.Children.Add(new TextBlock
+        {
+            Text = "壁纸强度", FontSize = 12, Width = 56, VerticalAlignment = VerticalAlignment.Center,
+            Foreground = new SolidColorBrush(SubColor),
+        });
+        _intensitySlider = MakeSlider(_usage.Intensity, (v) => OnIntensityChanged(v));
+        _intensitySlider.Width = 200;
+        sliders.Children.Add(_intensitySlider);
+        _intensityLabel = new TextBlock
+        {
+            Text = $"{(int)_usage.Intensity}%", FontSize = 12, Width = 52,
+            VerticalAlignment = VerticalAlignment.Center, Foreground = new SolidColorBrush(SubColor),
+            Margin = new Thickness(6, 0, 0, 0),
+        };
+        sliders.Children.Add(_intensityLabel);
+
+        sliders.Children.Add(new TextBlock
+        {
+            Text = "面板模糊", FontSize = 12, Width = 60, VerticalAlignment = VerticalAlignment.Center,
+            Foreground = new SolidColorBrush(SubColor), Margin = new Thickness(18, 0, 0, 0),
+        });
+        _blurSlider = MakeSlider(_usage.Blur / 0.3, (v) => OnBlurChanged(v));
+        _blurSlider.Width = 200;
+        sliders.Children.Add(_blurSlider);
+        _blurLabel = new TextBlock
+        {
+            Text = $"{_usage.Blur / 0.3:0}% · {(int)_usage.Blur} px", FontSize = 12, Width = 96,
+            VerticalAlignment = VerticalAlignment.Center, Foreground = new SolidColorBrush(SubColor),
+            Margin = new Thickness(6, 0, 0, 0),
+        };
+        sliders.Children.Add(_blurLabel);
+
+        var buttons = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 6, 0, 0) };
         var check = MakeButton($"检查更新（v{AppVersion}）", 176, (_, _) => CheckForUpdate(), accent: false);
-        footer.Children.Add(check);
+        buttons.Children.Add(check);
+
+        footer.Children.Add(sliders);
+        footer.Children.Add(buttons);
         Grid.SetRow(footer, 2);
         root.Children.Add(footer);
 
@@ -140,6 +182,53 @@ public sealed class MainWindow : Window
 
         panel.Children.Add(actions);
         return panel;
+    }
+
+    private Slider MakeSlider(double value, Action<double> onChange)
+    {
+        var slider = new Slider
+        {
+            Minimum = 0,
+            Maximum = 100,
+            Value = Math.Clamp(Math.Round(value / 20.0) * 20, 0, 100),
+            TickFrequency = 20,
+            TickPlacement = System.Windows.Controls.Primitives.TickPlacement.BottomRight,
+            IsSnapToTickEnabled = true,
+            VerticalAlignment = VerticalAlignment.Center,
+            Height = 28,
+        };
+        slider.ValueChanged += (_, e) => onChange(e.NewValue);
+        return slider;
+    }
+
+    private void OnIntensityChanged(double value)
+    {
+        _intensityLabel.Text = $"{(int)value}%";
+        _usage.Intensity = value;
+        var usage = UsageStore.Load();
+        usage.Intensity = value;
+        UsageStore.Save(usage);
+        var id = ReadActiveThemeId();
+        if (!string.IsNullOrEmpty(id)) ThemePrefs.Write(id, "transparency", value);
+        _status.Text = "壁纸强度已保存，下次切换壁纸时生效";
+    }
+
+    private void OnBlurChanged(double value)
+    {
+        if (!BlurPatch.EnsurePatched(out var message) || message != "已启用")
+        {
+            _status.Text = message;
+            return;
+        }
+        var px = Math.Round(value * 0.3);
+        _blurLabel.Text = $"{(int)value}% · {(int)px} px";
+        _usage.Blur = px;
+        var usage = UsageStore.Load();
+        usage.Blur = px;
+        UsageStore.Save(usage);
+        var id = ReadActiveThemeId();
+        if (!string.IsNullOrEmpty(id)) ThemePrefs.Write(id, "blur", px);
+        _status.Text = "面板模糊已保存，下次切换壁纸时生效";
     }
 
     private Button MakeButton(string text, double width, RoutedEventHandler onClick, bool accent)
@@ -379,6 +468,9 @@ public sealed class MainWindow : Window
         if (_applying) return;
         _applying = true;
         _status.Text = $"正在应用 #{theme.Number:00} {theme.Name}…";
+
+        ThemePrefs.Write(theme.Id, "transparency", _usage.Intensity);
+        if (BlurPatch.IsPatched()) ThemePrefs.Write(theme.Id, "blur", _usage.Blur);
 
         var result = await Task.Run(() => Engine.ApplyTheme(theme.Id, out var message) ? (ok: true, message) : (ok: false, message));
         _applying = false;

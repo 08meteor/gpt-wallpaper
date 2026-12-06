@@ -116,10 +116,18 @@ jobs:
         shell: pwsh
         run: Compress-Archive -Path out/* -DestinationPath gpt-wallpaper-windows.zip
 
+      - name: Build installer
+        shell: pwsh
+        run: |
+          choco install innosetup --no-progress -y
+          & "C:\Program Files (x86)\Inno Setup 6\ISCC.exe" windows-app\installer.iss
+
       - uses: actions/upload-artifact@v4
         with:
           name: gpt-wallpaper-windows
-          path: gpt-wallpaper-windows.zip
+          path: |
+            gpt-wallpaper-windows.zip
+            windows-app/installer-out/gpt-wallpaper-setup.exe
 
   release-windows:
     name: Attach Windows build
@@ -133,4 +141,6 @@ jobs:
 
       - uses: softprops/action-gh-release@v2
         with:
-          files: gpt-wallpaper-windows.zip
+          files: |
+            gpt-wallpaper-windows.zip
+            **/gpt-wallpaper-setup.exe

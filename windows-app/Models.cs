@@ -28,6 +28,8 @@ public sealed class UsageData
     public List<string> Favorites { get; set; } = new();
     public RandomSettings Random { get; set; } = new();
     public bool BundledSeed { get; set; }
+    public double Intensity { get; set; } = 50;
+    public double Blur { get; set; } = 10;
 }
 
 /// <summary>%LOCALAPPDATA%\CodexDreamSkin 下的路径集合（与上游 Windows 引擎一致）。</summary>
