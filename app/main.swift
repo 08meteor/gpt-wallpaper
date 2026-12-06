@@ -28,7 +28,7 @@ final class ThumbCache {
     static let shared = ThumbCache()
     private var store: [String: NSImage] = [:]
     private var order: [String] = []
-    private let limit = 24
+    private let limit = 16
 
     func image(key: String) -> NSImage? {
         if let img = store[key] {
@@ -549,7 +549,7 @@ let PALETTE_BLACK = Palette(
     pillBg: NSColor(white: 0.22, alpha: 1),
     pillText: NSColor(white: 0.95, alpha: 1))
 
-let appVersion = "1.9.0"
+let appVersion = "1.9.1"
 
 var uiStyle: UIStyle = .system
 var PAL: Palette = PALETTE_GRAY
@@ -1087,6 +1087,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     var randomTimer: Timer?
     var lastRandomAt = Date()
     var lastCurrent: String?
+    var cardPool: [String: CardView] = [:]
 
     func loadSettings() {
         let settings = loadUsage()
@@ -1258,6 +1259,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
         window.makeKeyAndOrderFront(nil)
         NSApp.activate(ignoringOtherApps: true)
+        // 窗口布局完成后再挂载可见卡片（此前 bounds 尚未确定）
+        DispatchQueue.main.async { [weak self] in self?.updateVisibleImages() }
     }
 
     func restoreOriginal() {
@@ -1437,6 +1440,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         for v in grid.subviews {
             if let c = v as? CardView { existing[c.theme.id] = c }
         }
+        for (id, c) in cardPool where existing[id] == nil { existing[id] = c }
         var row = 0, col = 0
         var used = Set<String>()
         for t in list {
@@ -1456,15 +1460,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                     onEdit: { [weak self] in self?.editTheme(t) },
                     onDelete: { [weak self] in self?.deleteTheme(t) }
                 )
-                grid.addSubview(card)
             }
+            cardPool[t.id] = card
             used.insert(t.id)
             card.frame.origin = NSPoint(x: pad + col * (cardW + gap),
                                         y: pad + row * (cardH + gap))
             col += 1
             if col == perRow { col = 0; row += 1 }
         }
-        for (id, v) in existing where !used.contains(id) { v.removeFromSuperview() }
+        for (id, v) in existing where !used.contains(id) {
+            v.removeFromSuperview()
+            cardPool.removeValue(forKey: id)
+        }
         let rows = max(1, (list.count + perRow - 1) / perRow)
         grid.frame = NSRect(x: 0, y: 0, width: 950,
                             height: CGFloat(pad * 2 + rows * cardH + (rows - 1) * gap))
@@ -1483,14 +1490,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     func updateVisibleImages() {
         let clip = scroll.contentView.bounds
         // 上下各预留一屏，滚动时不闪烁
-        let window = clip.insetBy(dx: 0, dy: -clip.height)
-        var cards: [CardView] = []
-        for v in grid.subviews {
-            if let c = v as? CardView { cards.append(c) }
-        }
+        let window = clip.insetBy(dx: 0, dy: -60)
+        let cards = Array(cardPool.values)
         for c in cards {
-            if c.frame.intersects(window) { c.loadImageIfNeeded() } else { c.unloadImage() }
+            if c.frame.intersects(window) {
+                c.loadImageIfNeeded()
+                if c.superview == nil { grid.addSubview(c) }
+            } else if c.superview != nil {
+                c.removeFromSuperview()
+                c.unloadImage()
+            }
         }
+        for (_, c) in cardPool where c.superview == nil { c.unloadImage() }
     }
 
     @objc func scrollDidMove(_ note: Notification) {

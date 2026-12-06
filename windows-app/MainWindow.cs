@@ -12,7 +12,7 @@ namespace GptWallpaper;
 
 public sealed class MainWindow : Window
 {
-    private const string AppVersion = "1.9.0";
+    private const string AppVersion = "1.9.1";
 
     private static readonly Color BgColor = Color.FromRgb(0xF2, 0xF3, 0xF5);
     private static readonly Color CardColor = Colors.White;
