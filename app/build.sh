@@ -36,8 +36,8 @@ cat > "$OUT/Contents/Info.plist" <<'PLIST'
   <key>CFBundleName</key><string>gpt壁纸</string>
   <key>CFBundleDisplayName</key><string>gpt壁纸</string>
   <key>CFBundlePackageType</key><string>APPL</string>
-  <key>CFBundleShortVersionString</key><string>1.8.3</string>
-  <key>CFBundleVersion</key><string>183</string>
+  <key>CFBundleShortVersionString</key><string>1.8.4</string>
+  <key>CFBundleVersion</key><string>184</string>
   <key>CFBundleIconFile</key><string>AppIcon</string>
   <key>LSMinimumSystemVersion</key><string>13.0</string>
   <key>NSHighResolutionCapable</key><true/>
