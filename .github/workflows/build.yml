@@ -53,6 +53,7 @@ jobs:
   # 发版：直接用仓库里 dist/ 的产物（由本地 app/build.sh 构建后提交），不依赖 macOS runner
   release:
     name: Publish release
+    needs: windows
     if: startsWith(github.ref, 'refs/tags/v')
     runs-on: ubuntu-latest
     steps:
@@ -64,6 +65,11 @@ jobs:
           ls -la dist
           cd dist && shasum -a 256 -c gpt-wallpaper-macos.zip.sha256
 
+      - uses: actions/download-artifact@v4
+        with:
+          name: gpt-wallpaper-windows
+          path: release-windows
+
       - name: Create / update release
         uses: softprops/action-gh-release@v2
         with:
@@ -71,8 +77,9 @@ jobs:
           files: |
             dist/gpt-wallpaper-macos.zip
             dist/gpt-wallpaper-macos.zip.sha256
+            release-windows/gpt-wallpaper-windows.zip
+            release-windows/windows-app/installer-out/gpt-wallpaper-setup.exe
           fail_on_unmatched_files: true
-          overwrite_files: true
 
       - name: Ensure release body
         uses: actions/github-script@v7
@@ -97,7 +104,6 @@ jobs:
   # Windows 版：C# WPF，只能跑在 windows runner 上
   windows:
     name: Build Windows app
-    if: github.event_name != 'pull_request'
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
@@ -106,11 +112,28 @@ jobs:
         with:
           dotnet-version: '8.0.x'
 
+      - name: Resolve Windows version
+        id: version
+        shell: pwsh
+        run: |
+          if ($env:GITHUB_REF_TYPE -eq 'tag') {
+            if ($env:GITHUB_REF_NAME -cnotmatch '^v((?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*))$') {
+              throw "Expected a vMAJOR.MINOR.PATCH tag, got $env:GITHUB_REF_NAME"
+            }
+            $version = $Matches[1]
+          } else {
+            $version = dotnet msbuild windows-app/GptWallpaper.Win.csproj -nologo -getProperty:Version
+            if ($LASTEXITCODE -ne 0) { throw 'Could not read the project version' }
+          }
+          "number=$version" >> $env:GITHUB_OUTPUT
+
       - name: Publish exe
+        env:
+          WINDOWS_VERSION: ${{ steps.version.outputs.number }}
         run: |
           dotnet publish windows-app/GptWallpaper.Win.csproj -c Release -r win-x64 `
             --self-contained true -p:PublishSingleFile=true `
-            -p:IncludeNativeLibrariesForSelfExtract=true -o out
+            -p:IncludeNativeLibrariesForSelfExtract=true "-p:Version=$env:WINDOWS_VERSION" -o out
 
       - name: Zip with shortcut installer
         shell: pwsh
@@ -119,25 +142,40 @@ jobs:
           Copy-Item windows-app\INSTALL.cmd out\ -Force
           Compress-Archive -Path out\* -DestinationPath gpt-wallpaper-windows.zip -Force
 
-      - name: Build installer (optional)
-        continue-on-error: true
+      - name: Build installer
+        env:
+          WINDOWS_VERSION: ${{ steps.version.outputs.number }}
         shell: pwsh
         run: |
-          "=== choco ===" | Out-File installer-log.txt
-          choco install innosetup --no-progress -y *>> installer-log.txt
-          $iscc = Get-ChildItem "C:\Program Files (x86)" -Recurse -Filter ISCC.exe -ErrorAction SilentlyContinue |
-            Select-Object -First 1
-          if ($null -eq $iscc) {
-            "ISCC.exe not found" | Out-File -Append installer-log.txt
-            Get-Content installer-log.txt
-            exit 1
+          function Find-Iscc {
+            foreach ($root in @(${env:ProgramFiles(x86)}, $env:ProgramFiles)) {
+              Get-Item -Path (Join-Path $root 'Inno Setup *\ISCC.exe') -ErrorAction SilentlyContinue
+            }
           }
-          "=== ISCC: $($iscc.FullName) ===" | Out-File -Append installer-log.txt
-          & $iscc.FullName "windows-app\installer.iss" *>> installer-log.txt
-          $code = $LASTEXITCODE
-          "=== exit $code ===" | Out-File -Append installer-log.txt
-          Get-Content installer-log.txt
-          exit $code
+          $iscc = Find-Iscc | Select-Object -First 1
+          if (-not $iscc) {
+            choco install innosetup --no-progress -y
+            if ($LASTEXITCODE -ne 0) { throw 'Inno Setup installation failed' }
+            $iscc = Find-Iscc | Select-Object -First 1
+            if (-not $iscc) { throw 'ISCC.exe not found' }
+          }
+          & $iscc.FullName "/DMyAppVersion=$env:WINDOWS_VERSION" "windows-app\installer.iss"
+          if ($LASTEXITCODE -ne 0) { throw 'Inno Setup build failed' }
+
+      - name: Verify packaged Windows versions
+        env:
+          WINDOWS_VERSION: ${{ steps.version.outputs.number }}
+        shell: pwsh
+        run: |
+          $portable = Join-Path $env:RUNNER_TEMP 'verify-windows-zip'
+          Expand-Archive -LiteralPath gpt-wallpaper-windows.zip -DestinationPath $portable -Force
+          $expected = "${env:WINDOWS_VERSION}.0"
+          foreach ($path in @("$portable\gpt-wallpaper.exe", 'windows-app\installer-out\gpt-wallpaper-setup.exe')) {
+            $info = (Get-Item -LiteralPath $path).VersionInfo
+            $actual = "$($info.FileMajorPart).$($info.FileMinorPart).$($info.FileBuildPart).$($info.FilePrivatePart)"
+            if ($actual -ne $expected) { throw "$path has version $actual; expected $expected" }
+            Write-Host "$path version $actual verified"
+          }
 
       - uses: actions/upload-artifact@v4
         with:
@@ -145,19 +183,3 @@ jobs:
           path: |
             gpt-wallpaper-windows.zip
             windows-app/installer-out/gpt-wallpaper-setup.exe
-
-  release-windows:
-    name: Attach Windows build
-    if: startsWith(github.ref, 'refs/tags/v')
-    needs: windows
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/download-artifact@v4
-        with:
-          name: gpt-wallpaper-windows
-
-      - uses: softprops/action-gh-release@v2
-        with:
-          files: |
-            gpt-wallpaper-windows.zip
-            **/gpt-wallpaper-setup.exe
