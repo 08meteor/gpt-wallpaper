@@ -18,12 +18,11 @@ jobs:
     steps:
       - run: echo "actions enabled"
 
-  # 可选：手动触发时验证源码仍能在 macOS runner 上编译（不参与发版）
+  # PR、手动运行和发版时校验实际构建的 macOS 包
   macos:
-    name: Build macOS app (optional)
-    if: github.event_name == 'workflow_dispatch'
+    name: Build macOS app
+    if: github.event_name == 'pull_request' || github.event_name == 'workflow_dispatch' || startsWith(github.ref, 'refs/tags/v')
     runs-on: macos-15
-    continue-on-error: true
     steps:
       - uses: actions/checkout@v4
 
@@ -33,13 +32,21 @@ jobs:
       - name: Build .app
         run: |
           cd app
+          if [[ "$GITHUB_REF_TYPE" == tag ]]; then
+            export APP_VERSION="${GITHUB_REF_NAME#v}"
+          fi
           OUT_DIR="$RUNNER_TEMP/out" bash build.sh
 
       - name: Package zip
         run: |
           cd "$RUNNER_TEMP/out"
-          ls -la
           ditto -c -k --sequesterRsrc --keepParent "gpt壁纸.app" gpt-wallpaper-macos.zip
+          if [[ "$GITHUB_REF_TYPE" == tag ]]; then
+            verify="$(mktemp -d)"
+            ditto -x -k gpt-wallpaper-macos.zip "$verify"
+            actual="$(/usr/libexec/PlistBuddy -c 'Print CFBundleShortVersionString' "$verify/gpt壁纸.app/Contents/Info.plist")"
+            [[ "$actual" == "${GITHUB_REF_NAME#v}" ]] || { echo "Packaged macOS version $actual does not match $GITHUB_REF_NAME"; exit 1; }
+          fi
           shasum -a 256 gpt-wallpaper-macos.zip | tee gpt-wallpaper-macos.zip.sha256
 
       - name: Upload artifact
@@ -50,56 +57,70 @@ jobs:
             ${{ runner.temp }}/out/gpt-wallpaper-macos.zip
             ${{ runner.temp }}/out/gpt-wallpaper-macos.zip.sha256
 
-  # 发版：直接用仓库里 dist/ 的产物（由本地 app/build.sh 构建后提交），不依赖 macOS runner
+  # 两平台成品均通过校验后，先上传到草稿，再公开发布。
   release:
     name: Publish release
-    needs: windows
+    needs: [macos, windows]
     if: startsWith(github.ref, 'refs/tags/v')
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
 
-      - name: Verify dist
-        run: |
-          set -euo pipefail
-          ls -la dist
-          cd dist && shasum -a 256 -c gpt-wallpaper-macos.zip.sha256
+      - uses: actions/download-artifact@v4
+        with:
+          name: gpt-wallpaper-macos
+          path: release-macos
 
       - uses: actions/download-artifact@v4
         with:
           name: gpt-wallpaper-windows
           path: release-windows
 
-      - name: Create / update release
+      - name: Verify macOS checksum
+        run: cd release-macos && sha256sum -c gpt-wallpaper-macos.zip.sha256
+
+      - name: Check tag is not already published
+        uses: actions/github-script@v7
+        with:
+          script: |
+            try {
+              const { data } = await github.rest.repos.getReleaseByTag({
+                ...context.repo, tag: context.ref.replace('refs/tags/', '')
+              });
+              if (!data.draft) core.setFailed('This tag already has a published release');
+            } catch (error) {
+              if (error.status !== 404) throw error;
+            }
+
+      - name: Upload draft release
+        id: draft
         uses: softprops/action-gh-release@v2
         with:
+          draft: true
           body_path: .github/release-notes.md
           files: |
-            dist/gpt-wallpaper-macos.zip
-            dist/gpt-wallpaper-macos.zip.sha256
+            release-macos/gpt-wallpaper-macos.zip
+            release-macos/gpt-wallpaper-macos.zip.sha256
             release-windows/gpt-wallpaper-windows.zip
             release-windows/windows-app/installer-out/gpt-wallpaper-setup.exe
           fail_on_unmatched_files: true
 
-      - name: Ensure release body
+      - name: Publish verified release
         uses: actions/github-script@v7
+        env:
+          RELEASE_ID: ${{ steps.draft.outputs.id }}
         with:
           script: |
-            const fs = require('fs');
-            const body = fs.readFileSync('.github/release-notes.md', 'utf8');
-            const tag = context.ref.replace('refs/tags/', '');
-            const { data } = await github.rest.repos.getReleaseByTag({
-              owner: context.repo.owner, repo: context.repo.repo, tag
-            });
-            if ((data.body || '').trim() !== body.trim()) {
-              await github.rest.repos.updateRelease({
-                owner: context.repo.owner, repo: context.repo.repo,
-                release_id: data.id, body
-              });
-              core.info('release body updated');
-            } else {
-              core.info('release body already up to date');
+            const release_id = Number(process.env.RELEASE_ID);
+            if (!Number.isSafeInteger(release_id) || release_id <= 0) throw new Error('Missing draft release ID');
+            const { data } = await github.rest.repos.getRelease({ ...context.repo, release_id });
+            const expected = ['gpt-wallpaper-macos.zip', 'gpt-wallpaper-macos.zip.sha256',
+                              'gpt-wallpaper-windows.zip', 'gpt-wallpaper-setup.exe'];
+            if (!data.draft || data.tag_name !== context.ref.replace('refs/tags/', '') ||
+                !expected.every(name => data.assets.some(asset => asset.name === name && asset.state === 'uploaded' && asset.size > 0))) {
+              throw new Error('Draft release tag or uploaded assets did not match');
             }
+            await github.rest.repos.updateRelease({ ...context.repo, release_id, draft: false, make_latest: 'true' });
 
   # Windows 版：C# WPF，只能跑在 windows runner 上
   windows:
