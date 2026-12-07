@@ -5,6 +5,11 @@ cd "$(dirname "$0")"
 
 APP_NAME="gpt壁纸"
 OUT="${OUT_DIR:-$HOME/Desktop}/${APP_NAME}.app"
+APP_VERSION="${APP_VERSION:-1.9.4}"
+if [[ ! "$APP_VERSION" =~ ^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]]; then
+  echo "Invalid app version: $APP_VERSION" >&2
+  exit 1
+fi
 
 echo "==> 编译"
 swiftc -O main.swift -framework AVFoundation -o DreamSkinManager
@@ -27,7 +32,7 @@ cp DreamSkinManager "$OUT/Contents/MacOS/DreamSkinManager"
 [ -f AppIcon.icns ] && cp AppIcon.icns "$OUT/Contents/Resources/AppIcon.icns"
 chmod +x "$OUT/Contents/MacOS/DreamSkinManager"
 
-cat > "$OUT/Contents/Info.plist" <<'PLIST'
+cat > "$OUT/Contents/Info.plist" <<PLIST
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0"><dict>
@@ -36,8 +41,8 @@ cat > "$OUT/Contents/Info.plist" <<'PLIST'
   <key>CFBundleName</key><string>gpt壁纸</string>
   <key>CFBundleDisplayName</key><string>gpt壁纸</string>
   <key>CFBundlePackageType</key><string>APPL</string>
-  <key>CFBundleShortVersionString</key><string>1.9.3</string>
-  <key>CFBundleVersion</key><string>193</string>
+  <key>CFBundleShortVersionString</key><string>$APP_VERSION</string>
+  <key>CFBundleVersion</key><string>$APP_VERSION</string>
   <key>CFBundleIconFile</key><string>AppIcon</string>
   <key>LSMinimumSystemVersion</key><string>13.0</string>
   <key>NSHighResolutionCapable</key><true/>

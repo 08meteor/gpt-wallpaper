@@ -1,5 +1,7 @@
 ﻿#define MyAppName "gpt壁纸"
-#define MyAppVersion "1.9.2"
+#ifndef MyAppVersion
+  #error Pass /DMyAppVersion=<version> from the Windows build.
+#endif
 #define MyAppPublisher "08meteor"
 #define MyAppExeName "gpt-wallpaper.exe"
 
@@ -7,6 +9,7 @@
 AppId={{8E5B1B7A-6C7E-4C57-9F3B-1F7A0B2C9D31}
 AppName={#MyAppName}
 AppVersion={#MyAppVersion}
+VersionInfoVersion={#MyAppVersion}
 AppPublisher={#MyAppPublisher}
 AppPublisherURL=https://github.com/08meteor/gpt-wallpaper
 AppSupportURL=https://github.com/08meteor/gpt-wallpaper/issues
